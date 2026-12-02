@@ -39,6 +39,7 @@ const LOOKS: ChartStyle[] = ['candle', 'line']
 const setLook = (chartStyle: ChartStyle) => usePrefs.getState().update({ chartStyle })
 const fmtPct = (v: number) => `${v.toFixed(1)}%`
 const fmtGiB = (v: number) => v.toFixed(v >= 100 ? 1 : 2)
+const gibMinMove = (stats: ReturnType<typeof rangeStats>) => (stats && stats.high >= 100 ? 0.1 : 0.01)
 
 /** Range average and high, beside the current value in a small chart's head. */
 function RangeNote({ stats }: { stats: ReturnType<typeof rangeStats> }) {
@@ -155,8 +156,8 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
   // Compared by CPU bucket: a chart of another span may name the same bucket by another time.
   const away = useChartSync((st) => {
     if (st.time === null || st.pin === null || st.time === st.pin) return false
-    const at = bucketAt(cpuTimes, st.time)
-    return at < 0 || at !== bucketAt(cpuTimes, st.pin)
+    const at = bucketAt(cpuTimes, st.time, h?.interval)
+    return at < 0 || at !== bucketAt(cpuTimes, st.pin, h?.interval)
   })
   // Phones: thin candles are hard to tap exactly, so the bar steps the pin to the next bucket with
   // samples each way (as ←/→ on a chart do), and stops at the ends.
@@ -320,7 +321,7 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
               </div>
             </div>
             <LazyBox kind="chart">
-              <KLineChart look={settings.chartStyle} marks={marks.cpu} slots={cpu} volume={volume} sub={sub} onSub={onSub} conn={conn} format={fmtPct} percent ma loading={loading} stale={stale} offline={!r.online} label={t('detail.cpuTitle')} rangeKey={dataKey} />
+              <KLineChart look={settings.chartStyle} marks={marks.cpu} slots={cpu} interval={h?.interval} volume={volume} sub={sub} onSub={onSub} conn={conn} format={fmtPct} percent ma loading={loading} stale={stale} offline={!r.online} label={t('detail.cpuTitle')} rangeKey={dataKey} />
             </LazyBox>
           </section>
 
@@ -339,7 +340,7 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
                 </span>
               </div>
               <LazyBox kind="chart">
-                <KLineChart look={settings.chartStyle} marks={marks.mem} slots={mem} format={fmtGiB} loading={loading} stale={stale} offline={!r.online} label={t('detail.memUsed')} rangeKey={dataKey} />
+                <KLineChart look={settings.chartStyle} marks={marks.mem} slots={mem} interval={h?.interval} format={fmtGiB} minMove={gibMinMove(memStats)} loading={loading} stale={stale} offline={!r.online} label={t('detail.memUsed')} rangeKey={dataKey} />
               </LazyBox>
             </section>
             <section className="panel chart-panel chart-mini">
@@ -354,7 +355,7 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
                 </span>
               </div>
               <LazyBox kind="chart">
-                <KLineChart look={settings.chartStyle} slots={disk} format={fmtGiB} loading={loading} stale={stale} offline={!r.online} label={t('detail.diskUsed')} rangeKey={dataKey} />
+                <KLineChart look={settings.chartStyle} slots={disk} interval={h?.interval} format={fmtGiB} minMove={gibMinMove(diskStats)} loading={loading} stale={stale} offline={!r.online} label={t('detail.diskUsed')} rangeKey={dataKey} />
               </LazyBox>
             </section>
           </div>

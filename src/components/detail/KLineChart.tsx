@@ -7,16 +7,27 @@ import type { ConnPoint } from '../../lib/api'
 import { cssVar, usePaletteVersion } from '../../lib/appearance'
 import { isCandle, movingAverage, volumeBars, type Candle, type Slot, type Volume } from '../../lib/candles'
 import { size } from '../../lib/format'
-import { isPhone } from '../../lib/media'
+import { isPhone, useIsPhone } from '../../lib/media'
 import type { ChartStyle } from '../../lib/settings'
-import { asTs, baseChartOptions, breakAtGaps, chartPalette, HIDE_AREA, HIDE_LINE, localLabel, onGrid, revealTime } from './chartBase'
+import { asTs, baseChartOptions, breakAtGaps, chartPalette, chartPhoneOptions, HIDE_AREA, HIDE_LINE, localLabel, onGrid, revealTime } from './chartBase'
 import { bucketAt, releaseTime, shareRange, sharedRangeFor, shareTime, stepTime, togglePin, useChartSync, userGesture, type SharedRange } from './chartSync'
 import { crosshairLabel } from './chartTime'
 import { PinMark } from './pinLine'
 
 // On phones the axis drops the "/s" (the legend above it keeps it), so it is as narrow as the others.
-const VOL_FORMAT = { type: 'custom' as const, formatter: (v: number) => (v > 0 ? size(v, !isPhone()) : '0'), minMove: 1 }
+const volFormat = (phone: boolean) => ({ type: 'custom' as const, formatter: (v: number) => (v > 0 ? size(v, !phone) : '0'), minMove: 1 })
 const COUNT_FORMAT = { type: 'custom' as const, formatter: (v: number) => (v >= 10_000 ? `${(v / 1000).toFixed(0)}k` : String(Math.round(v))), minMove: 1 }
+
+// Per-series formatters: the chart-wide localization formatter would also hit the volume pane.
+// A percentage axis stays within 0–100 even where the event marks add headroom, and one from
+// zero labels nothing below it.
+function makeValueFormat(fmt: { current: (v: number) => string }, percent: boolean | undefined, zero: boolean | undefined, minMove: number) {
+  return {
+    type: 'custom' as const,
+    formatter: (v: number) => ((percent && v > 100.001) || ((percent || zero) && v < -0.001) ? '' : fmt.current(v)),
+    minMove,
+  }
+}
 
 /** Applies a shared window; one that ends before this chart's first sample is skipped (else
  * lightweight-charts would squeeze it to a sliver), one it cannot place keeps the current one. */
@@ -51,6 +62,10 @@ export interface KLineProps {
   marks?: ChartMark[]
   /** axis/legend formatter for candle values */
   format: (v: number) => string
+  /** Smallest tick step matching `format`'s precision (defaults to 0.1 for `percent`, else 0.01). */
+  minMove?: number
+  /** Bucket width in seconds, used to match a shared time when there is only one bucket. */
+  interval?: number
   /** clamp autoscale to [0, 100] for percentages */
   percent?: boolean
   /** Keep the scale's floor at zero. */
@@ -77,7 +92,7 @@ interface Hover {
   volume?: Volume
 }
 
-export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, look = 'candle', marks, format, percent, zero, level, overlay, ma, loading, stale, offline, label, rangeKey }: KLineProps) {
+export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, look = 'candle', marks, format, minMove, interval, percent, zero, level, overlay, ma, loading, stale, offline, label, rangeKey }: KLineProps) {
   const { t, i18n } = useTranslation()
   const host = useRef<HTMLDivElement>(null)
   const chart = useRef<IChartApi | null>(null)
@@ -106,6 +121,10 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
   const id = useId()
   const gesture = useMemo(() => userGesture(), [])
   const palette = usePaletteVersion()
+  const phone = useIsPhone()
+  const priceStep = minMove ?? (percent ? 0.1 : 0.01)
+  const appliedStep = useRef(priceStep)
+  const appliedPhone = useRef(phone)
   const [hover, setHover] = useState<Hover | null>(null)
   const [pinned, setPinned] = useState<Hover | null>(null)
   const [cursor, setCursor] = useState<number | null>(null)
@@ -133,10 +152,10 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
   // Not hovering: the latest bucket with connection samples (its history refreshes on its own clock).
   const lastConn = useMemo(() => conn?.findLast((c) => c.tcp !== null || c.udp !== null), [conn])
   // What following another chart's crosshair needs, kept current for the store subscription.
-  const latest = useRef({ slots, line, rangeKey })
+  const latest = useRef({ slots, interval, line, rangeKey })
   useEffect(() => {
-    latest.current = { slots, line, rangeKey }
-  }, [slots, line, rangeKey])
+    latest.current = { slots, interval, line, rangeKey }
+  }, [slots, interval, line, rangeKey])
   // The VOL pane's own legend sits at the top of that pane, which moves as the chart resizes.
   const legend = useRef<HTMLDivElement>(null)
   const [subTop, setSubTop] = useState<number | null>(null)
@@ -145,10 +164,9 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
   useEffect(() => {
     if (!host.current) return
     const c = createChart(host.current, baseChartOptions())
-    // Per-series formatters: the chart-wide localization formatter would also hit the volume pane.
-    // A percentage axis stays within 0–100 even where the event marks add headroom, and one from
-    // zero labels nothing below it.
-    const valueFormat = { type: 'custom' as const, formatter: (v: number) => ((percent && v > 100.001) || ((percent || zero) && v < -0.001) ? '' : fmt.current(v)), minMove: 0.01 }
+    appliedPhone.current = isPhone()
+    appliedStep.current = priceStep
+    const valueFormat = makeValueFormat(fmt, percent, zero, priceStep)
     const fit = (original: () => { priceRange: { minValue: number; maxValue: number } } | null) => {
       const r = original()
       if (!r) return r
@@ -178,9 +196,9 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
       // VOL: throughput bars from zero, hollow under a rising candle and solid under a falling one,
       // drawn with the candle series itself (open 0 → close v rises, v → 0 falls) so they match the
       // candles above exactly.
-      const volFormat = VOL_FORMAT
-      s.vol = c.addSeries(CandlestickSeries, { priceFormat: volFormat, wickVisible: false, priceLineVisible: false, lastValueVisible: false }, 1)
-      const avgLine = { lineWidth: 1 as const, priceFormat: volFormat, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }
+      const vf = volFormat(isPhone())
+      s.vol = c.addSeries(CandlestickSeries, { priceFormat: vf, wickVisible: false, priceLineVisible: false, lastValueVisible: false }, 1)
+      const avgLine = { lineWidth: 1 as const, priceFormat: vf, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }
       s.volMa5 = c.addSeries(LineSeries, { ...avgLine, visible: !isPhone() }, 1)
       s.volMa10 = c.addSeries(LineSeries, avgLine, 1)
       // 连接 view: TCP and UDP counts as two indicator lines on a scale from zero.
@@ -225,8 +243,8 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
     pinMarks.current = pins
     // On this chart's own bucket; a time outside its data marks nothing and reads as a gap.
     showPin.current = (t, reveal = false) => {
-      const ss = latest.current.slots
-      const k = t === null ? undefined : ss[bucketAt(ss.map((x) => x.time), t)]
+      const { slots: ss, interval: step } = latest.current
+      const k = t === null ? undefined : ss[bucketAt(ss.map((x) => x.time), t, step)]
       for (const m of pins) m.set(k ? k.time : null)
       setPinned(t === null ? null : { time: k?.time ?? t, candle: k && isCandle(k) ? k : null })
       // A pin moved out of the window (stepped past a phone's shorter one) brings the window along.
@@ -237,8 +255,8 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
     const followTime = (t: number | null) => {
       const sr = series.current
       if (!sr) return
-      const { slots: ss, line: ln } = latest.current
-      const k = t === null ? undefined : ss[bucketAt(ss.map((x) => x.time), t)]
+      const { slots: ss, interval: step, line: ln } = latest.current
+      const k = t === null ? undefined : ss[bucketAt(ss.map((x) => x.time), t, step)]
       if (t === null) {
         c.clearCrosshairPosition()
         setHover(null)
@@ -271,7 +289,7 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
     // A click (not a drag: the library drops the click once the pointer moves) pins its bucket.
     const onClick = (p: MouseEventParams) => {
       if (p.time === undefined) return
-      togglePin(latest.current.slots.map((x) => x.time), p.time as number)
+      togglePin(latest.current.slots.map((x) => x.time), p.time as number, latest.current.interval)
       // A tap leaves the crosshair on the bucket it pinned; the pin marks it now.
       if (gesture.touch()) {
         c.clearCrosshairPosition()
@@ -297,6 +315,7 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
       if (st.pin !== prev.pin) showPin.current(st.pin, true)
     })
     return () => {
+      gesture.dispose()
       unfollow()
       c.timeScale().unsubscribeVisibleTimeRangeChange(onWindow)
       c.unsubscribeClick(onClick)
@@ -317,6 +336,22 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
   useEffect(() => {
     chart.current?.applyOptions({ timeScale: { tickMarkFormatter: localLabel }, localization: { timeFormatter: crosshairLabel } })
   }, [i18n.language])
+
+  // Phone-dependent frame options (font size, price-axis width) follow viewport changes in place.
+  useEffect(() => {
+    if (!chart.current || appliedPhone.current === phone) return
+    appliedPhone.current = phone
+    chart.current.applyOptions(chartPhoneOptions(phone))
+  }, [phone])
+
+  // Tick precision follows the formatter (e.g. GiB switches between 2 and 1 decimals at 100 GiB).
+  useEffect(() => {
+    const s = series.current
+    if (!s || appliedStep.current === priceStep) return
+    appliedStep.current = priceStep
+    const vf = makeValueFormat(fmt, percent, zero, priceStep)
+    for (const x of [s.candle, s.area, s.ma5, s.ma20]) x?.applyOptions({ priceFormat: vf })
+  }, [priceStep, percent, zero])
 
   // Palette (theme or up/down convention changed).
   useEffect(() => {
@@ -352,8 +387,8 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
     s.candle.applyOptions({ visible: !line })
     s.area.applyOptions({ visible: line })
     // In the line look the gold MA20 is the average line; MA5 would only crowd it.
-    s.ma5?.applyOptions({ visible: !line && !isPhone() })
-  }, [line])
+    s.ma5?.applyOptions({ visible: !line && !phone })
+  }, [line, phone])
 
   // Event marks on the visible series: ▲ over a rise, ▼ under a fall, a dot over a memory high.
   useEffect(() => {
@@ -380,10 +415,11 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
     if (!s?.vol) return
     const vol = sub === 'vol'
     // The pane's axis labels take the first series' format, which is the (hidden) volume bars.
-    for (const x of [s.vol, s.volMa5, s.volMa10]) x?.applyOptions({ visible: vol && (x !== s.volMa5 || !isPhone()), priceFormat: vol ? VOL_FORMAT : COUNT_FORMAT })
+    const vf = volFormat(phone)
+    for (const x of [s.vol, s.volMa5, s.volMa10]) x?.applyOptions({ visible: vol && (x !== s.volMa5 || !phone), priceFormat: vol ? vf : COUNT_FORMAT })
     s.tcp?.applyOptions({ visible: !vol })
     s.udp?.applyOptions({ visible: !vol })
-  }, [sub])
+  }, [sub, phone])
 
   useEffect(() => {
     const s = series.current
@@ -499,7 +535,7 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Enter' && cursor !== null && candles[cursor]) {
       e.preventDefault()
-      togglePin(slots.map((x) => x.time), candles[cursor].time)
+      togglePin(slots.map((x) => x.time), candles[cursor].time, interval)
       return
     }
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
@@ -665,17 +701,17 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
               <b className={bar.dir}>{size(bar.total, true)}</b>
               <span className="lg-split">
                 (<i className="net-up">↑</i>
-                {size(bar.up)} <i className="net-down">↓</i>
-                {size(bar.down)})
+                {size(bar.up, true)} <i className="net-down">↓</i>
+                {size(bar.down, true)})
               </span>
               {bar.ma5 !== undefined && (
                 <span className="lg-ma5">
-                  MA5 <b>{size(bar.ma5)}</b>
+                  MA5 <b>{size(bar.ma5, true)}</b>
                 </span>
               )}
               {bar.ma10 !== undefined && (
                 <span className="lg-ma10">
-                  MA10 <b>{size(bar.ma10)}</b>
+                  MA10 <b>{size(bar.ma10, true)}</b>
                 </span>
               )}
             </>

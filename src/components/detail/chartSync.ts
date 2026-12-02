@@ -38,10 +38,10 @@ export const sharedRangeFor = (id: string, key: string) => {
 export const resetSync = () => useChartSync.setState({ time: null, timeFrom: null, range: null, rangeFrom: null, pin: null })
 export const setPin = (pin: number | null) => useChartSync.setState({ pin })
 /** A click on the bucket of `t` (in a chart's `times`): pins it, or unpins it when it is the pinned one. */
-export const togglePin = (times: number[], t: number) => {
+export const togglePin = (times: number[], t: number, interval?: number) => {
   const pin = useChartSync.getState().pin
-  const at = bucketAt(times, t)
-  setPin(pin !== null && at >= 0 && bucketAt(times, pin) === at ? null : t)
+  const at = bucketAt(times, t, interval)
+  setPin(pin !== null && at >= 0 && bucketAt(times, pin, interval) === at ? null : t)
 }
 
 /**
@@ -56,11 +56,12 @@ export function stepTime(times: number[], from: number, d: 1 | -1) {
 
 /**
  * Index of the bucket of the ascending, evenly spaced `times` that holds `t`; -1 when `t` is outside
- * them (charts can cover different spans: ping keeps less history, a node may report late).
+ * them (charts can cover different spans: ping keeps less history, a node may report late). Pass
+ * `interval` (seconds) so a single bucket still covers its full width; falls back to `times` spacing.
  */
-export function bucketAt(times: number[], t: number) {
+export function bucketAt(times: number[], t: number, interval?: number) {
   const i = lastAtOrBefore(times, t)
-  const step = times.length > 1 ? times[1] - times[0] : 0
+  const step = interval !== undefined && Number.isFinite(interval) && interval > 0 ? interval : times.length > 1 ? times[1] - times[0] : 0
   return i >= 0 && (t === times[i] || t - times[i] < step) ? i : -1
 }
 
@@ -78,6 +79,10 @@ function lastAtOrBefore(times: number[], t: number) {
   return found
 }
 
+export interface PointerTarget {
+  addEventListener: (type: 'pointerup' | 'pointercancel', listener: (e: { pointerId: number }) => void, options?: { signal?: AbortSignal }) => void
+}
+
 /**
  * What the user is doing over a chart, for the handlers on its host element. `active`: a drag,
  * wheel or pinch is changing the window (the chart's own fitting is not shared). `pointed`: the
@@ -85,16 +90,21 @@ function lastAtOrBefore(times: number[], t: number) {
  * reports a crosshair from the enter alone, which nobody pointed at. `touch`: the last press was a
  * finger, which leaves the chart's crosshair behind when it lifts (a mouse takes it along).
  */
-export function userGesture() {
-  let pressed = false
+export function userGesture(target?: PointerTarget) {
+  const pointers = new Set<number>()
+  let ac: AbortController | null = null
   let moved = false
   let touch = false
   let wheelUntil = 0
-  const release = () => {
-    pressed = false
+  const release = (e: { pointerId: number }) => {
+    if (!pointers.delete(e.pointerId)) return
+    if (pointers.size === 0) {
+      ac?.abort()
+      ac = null
+    }
   }
   return {
-    active: () => pressed || performance.now() < wheelUntil,
+    active: () => pointers.size > 0 || performance.now() < wheelUntil,
     pointed: () => moved,
     touch: () => touch,
     onPointerMove: () => {
@@ -103,15 +113,27 @@ export function userGesture() {
     onPointerLeave: () => {
       moved = false
     },
-    onPointerDown: (e: { pointerType: string }) => {
+    onPointerDown: (e: { pointerId: number; pointerType: string }) => {
       moved = true
-      pressed = true
       touch = e.pointerType === 'touch'
-      window.addEventListener('pointerup', release, { once: true })
-      window.addEventListener('pointercancel', release, { once: true })
+      pointers.add(e.pointerId)
+      // One AbortController while any pointer is down removes both listeners together on release,
+      // cancel, or unmount, and keeps multi-touch active until the last finger lifts.
+      if (!ac) {
+        ac = new AbortController()
+        const host = target ?? window
+        host.addEventListener('pointerup', release, { signal: ac.signal })
+        host.addEventListener('pointercancel', release, { signal: ac.signal })
+      }
     },
     onWheel: () => {
       wheelUntil = performance.now() + 300
+    },
+    dispose: () => {
+      pointers.clear()
+      ac?.abort()
+      ac = null
+      wheelUntil = 0
     },
   }
 }

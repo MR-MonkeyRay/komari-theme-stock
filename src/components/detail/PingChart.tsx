@@ -21,8 +21,9 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type R
 import { useTranslation } from 'react-i18next'
 import i18next from '../../i18n'
 import { cssVar, usePaletteVersion } from '../../lib/appearance'
+import { isPhone, useIsPhone } from '../../lib/media'
 import { lossText, type PingLineData } from '../../lib/ping'
-import { asTs, baseChartOptions, breakAtGaps, chartPalette, HIDE_LINE, localLabel, revealTime } from './chartBase'
+import { asTs, baseChartOptions, breakAtGaps, chartPalette, chartPhoneOptions, HIDE_LINE, localLabel, revealTime } from './chartBase'
 import { bucketAt, releaseTime, shareRange, sharedRangeFor, shareTime, stepTime, togglePin, useChartSync, userGesture, type SharedRange } from './chartSync'
 import { crosshairLabel } from './chartTime'
 import { PinMark } from './pinLine'
@@ -153,6 +154,8 @@ const axisFormat = {
 
 export interface PingChartProps {
   lines: PingLineData[]
+  /** Bucket width in seconds, used to match a shared time when there is only one bucket. */
+  interval?: number
   /** Task shown alone, or null for every line. */
   selected: string | null
   loading?: boolean
@@ -168,7 +171,7 @@ export interface PingChartProps {
   onHover?: (time: number | null) => void
 }
 
-export default function PingChart({ lines, selected, loading, stale, offline, rangeKey, legend, legendPinned, onHover }: PingChartProps) {
+export default function PingChart({ lines, interval, selected, loading, stale, offline, rangeKey, legend, legendPinned, onHover }: PingChartProps) {
   const { t, i18n } = useTranslation()
   const host = useRef<HTMLDivElement>(null)
   const chart = useRef<IChartApi | null>(null)
@@ -179,6 +182,8 @@ export default function PingChart({ lines, selected, loading, stale, offline, ra
   const pinMarks = useRef<PinMark[]>([])
   const showPin = useRef<(t: number | null, reveal?: boolean) => void>(() => {})
   const palette = usePaletteVersion()
+  const phone = useIsPhone()
+  const appliedPhone = useRef(phone)
   const [cursor, setCursor] = useState<number | null>(null)
   // New data (another range or node): ←/→ starts again from the latest bucket.
   const [cursorData, setCursorData] = useState(rangeKey)
@@ -195,10 +200,10 @@ export default function PingChart({ lines, selected, loading, stale, offline, ra
 
   const times = useMemo(() => lines[0]?.points.map((p) => p.time) ?? [], [lines])
   // What following another chart's crosshair needs, kept current for the store subscription.
-  const latest = useRef({ lines, times, selected, rangeKey })
+  const latest = useRef({ lines, times, interval, selected, rangeKey })
   useEffect(() => {
-    latest.current = { lines, times, selected, rangeKey }
-  }, [lines, times, selected, rangeKey])
+    latest.current = { lines, times, interval, selected, rangeKey }
+  }, [lines, times, interval, selected, rangeKey])
   const hasData = useMemo(() => lines.some((l) => l.points.some((p) => p.avg !== null || p.loss !== null)), [lines])
   const ids = lines.map((l) => l.id).join(',')
 
@@ -206,6 +211,7 @@ export default function PingChart({ lines, selected, loading, stale, offline, ra
   useEffect(() => {
     if (!host.current) return
     const c = createChart(host.current, baseChartOptions())
+    appliedPhone.current = isPhone()
     band.current = c.addCustomSeries(new BandView(), { lastValueVisible: false, priceLineVisible: false, priceFormat: axisFormat })
     // Loss sits at the foot of the same pane on its own hidden 0–100 scale, so a healthy node
     // (no loss) gives the whole height to latency.
@@ -222,8 +228,8 @@ export default function PingChart({ lines, selected, loading, stale, offline, ra
     loss.current.attachPrimitive(pins[1])
     pinMarks.current = pins
     showPin.current = (t, reveal = false) => {
-      const ts = latest.current.times
-      const i = t === null ? -1 : bucketAt(ts, t)
+      const { times: ts, interval: step } = latest.current
+      const i = t === null ? -1 : bucketAt(ts, t, step)
       for (const m of pins) m.set(i < 0 ? null : ts[i])
       if (reveal && i >= 0) revealTime(c, ts[i])
     }
@@ -231,8 +237,8 @@ export default function PingChart({ lines, selected, loading, stale, offline, ra
     const lineMap = series.current
     // Show a time another chart points at: the crosshair on its bucket, the readings at it.
     const followTime = (time: number | null) => {
-      const { lines: ls, times: ts, selected: sel } = latest.current
-      const i = time === null ? -1 : bucketAt(ts, time)
+      const { lines: ls, times: ts, interval: step, selected: sel } = latest.current
+      const i = time === null ? -1 : bucketAt(ts, time, step)
       // Outside this chart's buckets (ping keeps less history) the legend still shows the time.
       const t = i < 0 ? time : ts[i]
       report.current?.(t)
@@ -254,7 +260,7 @@ export default function PingChart({ lines, selected, loading, stale, offline, ra
     // A click (not a drag: the library drops the click once the pointer moves) pins its bucket.
     const onClick = (p: MouseEventParams) => {
       if (p.time === undefined) return
-      togglePin(latest.current.times, p.time as number)
+      togglePin(latest.current.times, p.time as number, latest.current.interval)
       // A tap leaves the crosshair on the bucket it pinned; the pin marks it now.
       if (gesture.touch()) {
         c.clearCrosshairPosition()
@@ -280,6 +286,7 @@ export default function PingChart({ lines, selected, loading, stale, offline, ra
       if (st.pin !== prev.pin) showPin.current(st.pin, true)
     })
     return () => {
+      gesture.dispose()
       unfollow()
       c.timeScale().unsubscribeVisibleTimeRangeChange(onWindow)
       c.unsubscribeClick(onClick)
@@ -326,6 +333,13 @@ export default function PingChart({ lines, selected, loading, stale, offline, ra
     chart.current?.applyOptions({ timeScale: { tickMarkFormatter: localLabel }, localization: { timeFormatter: crosshairLabel } })
   }, [i18n.language])
 
+  // Phone-dependent frame options (font size, price-axis width) follow viewport changes in place.
+  useEffect(() => {
+    if (!chart.current || appliedPhone.current === phone) return
+    appliedPhone.current = phone
+    chart.current.applyOptions(chartPhoneOptions(phone))
+  }, [phone])
+
   // Data and what is shown for the current selection.
   useEffect(() => {
     const c = chart.current
@@ -371,7 +385,7 @@ export default function PingChart({ lines, selected, loading, stale, offline, ra
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Enter' && cursor !== null && times[cursor] !== undefined) {
       e.preventDefault()
-      togglePin(times, times[cursor])
+      togglePin(times, times[cursor], interval)
       return
     }
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
@@ -383,7 +397,7 @@ export default function PingChart({ lines, selected, loading, stale, offline, ra
     if (cursor !== null) i = Math.max(0, Math.min(times.length - 1, cursor + d))
     else if (pin !== null) {
       // The first step leaves the pin for the bucket beside it.
-      const at = bucketAt(times, pin)
+      const at = bucketAt(times, pin, interval)
       i = at >= 0 ? Math.max(0, Math.min(times.length - 1, at + d)) : times.indexOf(stepTime(times, pin, d) ?? (d < 0 ? times[0] : times[times.length - 1]))
     }
     setCursor(i)

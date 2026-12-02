@@ -1732,6 +1732,14 @@
     padding: 0 10px;
     font-size: 12px;
   }
+  .kline-sublegend {
+    right: 0;
+    gap: 8px;
+    overflow: hidden;
+  }
+  .sub-read {
+    gap: 8px;
+  }
   .sub-switch {
     gap: 4px;
   }

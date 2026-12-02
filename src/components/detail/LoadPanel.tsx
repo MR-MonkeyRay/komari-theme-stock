@@ -61,7 +61,7 @@ export function LoadPanel({ r, h, look, loading, stale, rangeKey }: { r: Row; h:
         </span>
       </div>
       <LazyBox kind="chart">
-        <KLineChart look={look} slots={slots} format={fmtLoad} zero level={level} overlay={overlay} loading={loading} stale={stale} offline={!r.online} label={t('detail.loadTitle')} rangeKey={rangeKey} />
+        <KLineChart look={look} slots={slots} interval={h?.interval} format={fmtLoad} zero level={level} overlay={overlay} loading={loading} stale={stale} offline={!r.online} label={t('detail.loadTitle')} rangeKey={rangeKey} />
       </LazyBox>
     </section>
   )

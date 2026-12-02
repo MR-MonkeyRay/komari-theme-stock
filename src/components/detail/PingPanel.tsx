@@ -169,10 +169,10 @@ export function PingPanel({ uuid, range, refreshSeconds, offline, pick, onPick }
   // range). The lines share one bucket grid; a time outside it reads as a gap.
   const times = lines[0]?.points.map((p) => p.time) ?? []
   const readTime = hover ?? pin
-  const at = readTime === null ? -1 : bucketAt(times, readTime)
+  const at = readTime === null ? -1 : bucketAt(times, readTime, h?.interval)
   // The pin is what is read: nothing else hovered, or the hover on its bucket (two times outside
   // the buckets are not the same bucket).
-  const pinAt = pin === null ? -1 : bucketAt(times, pin)
+  const pinAt = pin === null ? -1 : bucketAt(times, pin, h?.interval)
   const onPin = pin !== null && (hover === null || (pinAt >= 0 ? at === pinAt : hover === pin))
   /** A chip's figure: the latest latency, or the bucket's while one is read (a dash where all was lost). */
   const chipValue = (task: PingTask): { text: string; lost?: boolean } => {
@@ -318,6 +318,7 @@ export function PingPanel({ uuid, range, refreshSeconds, offline, pick, onPick }
       <LazyBox kind="chart">
         <PingChart
           lines={lines}
+          interval={h?.interval}
           selected={selected}
           loading={history.isFetching && !h}
           stale={stale}
