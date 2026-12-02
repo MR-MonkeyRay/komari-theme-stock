@@ -80,12 +80,78 @@ jobs:
       - name: Check whether this version is released
         id: check
         run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "$TAG is already released; nothing to publish."
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "publish=true" >> "$GITHUB_OUTPUT"
+          response=$(mktemp)
+          trap 'rm -f "$response"' EXIT
+          api_get() {
+            curl -sS -o "$response" -w '%{http_code}' \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              "$1"
+          }
+          if ! status=$(api_get "$GITHUB_API_URL/repos/$GH_REPO/releases/tags/$TAG"); then
+            echo "Failed to check release $TAG (request failed)." >&2
+            exit 1
           fi
+          case "$status" in
+            200)
+              echo "$TAG is already released; nothing to publish."
+              echo "publish=false" >> "$GITHUB_OUTPUT"
+              ;;
+            404)
+              # GET /releases/tags/{tag} ignores drafts; check for an orphaned draft from an interrupted publish.
+              page=1
+              while :; do
+                if ! draft_status=$(api_get "$GITHUB_API_URL/repos/$GH_REPO/releases?per_page=100&page=$page"); then
+                  echo "Failed to check draft releases for $TAG (request failed)." >&2
+                  exit 1
+                fi
+                if [ "$draft_status" != "200" ]; then
+                  echo "Failed to check draft releases for $TAG (HTTP $draft_status):" >&2
+                  if [ -s "$response" ]; then
+                    cat "$response" >&2
+                    echo >&2
+                  fi
+                  exit 1
+                fi
+                if ! scan=$(jq -r --arg tag "$TAG" '
+                  if type != "array" then error("expected JSON array")
+                  elif any(.[]; .draft == true and .tag_name == $tag) then "found"
+                  elif length < 100 then "done"
+                  else "more"
+                  end
+                ' "$response"); then
+                  echo "Failed to parse releases response while checking drafts for $TAG." >&2
+                  exit 1
+                fi
+                case "$scan" in
+                  found)
+                    echo "A draft release for $TAG already exists (likely from an interrupted publish): publish or delete it, then re-run." >&2
+                    exit 1
+                    ;;
+                  done)
+                    break
+                    ;;
+                  more)
+                    page=$((page + 1))
+                    ;;
+                  *)
+                    echo "Unexpected draft check state for $TAG: $scan" >&2
+                    exit 1
+                    ;;
+                esac
+              done
+              echo "publish=true" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "Failed to check release $TAG (HTTP $status):" >&2
+              if [ -s "$response" ]; then
+                cat "$response" >&2
+                echo >&2
+              fi
+              exit 1
+              ;;
+          esac
 
       - name: Download theme package
         if: steps.check.outputs.publish == 'true'

@@ -5,6 +5,9 @@
   "description": "A stock-terminal style theme for Komari Monitor",
   "license": "MIT",
   "type": "module",
+  "engines": {
+    "node": "^22.22.0 || ^24.0.0 || >=26.0.0"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && node scripts/check-locales.mjs && vite build",
