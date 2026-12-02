@@ -183,14 +183,28 @@ export function inferEvents(cpu: Slot[], mem: Slot[], memTotalGiB: number | null
         cool++
         if (cool === 2) {
           hot = false
+          cool = 0
           events.push({ time: s.time * 1000, kind: 'fall', value: s.close })
         }
+      } else {
+        // A close back at or above `fall` breaks the recovery streak.
+        cool = 0
       }
     }
   }
-  if (memTotalGiB) {
-    const peak = mem.filter(isCandle).find((s) => (s.high / memTotalGiB) * 100 >= HOT.ram)
-    if (peak) events.push({ time: peak.time * 1000, kind: 'high-mem', value: (peak.high / memTotalGiB) * 100 })
+  if (memTotalGiB && memTotalGiB > 0) {
+    // One event per contiguous run at or above HOT.ram, reporting the run's peak bucket.
+    let peak: { time: number; value: number } | null = null
+    for (const s of mem) {
+      const value = isCandle(s) ? (s.high / memTotalGiB) * 100 : -1
+      if (value >= HOT.ram) {
+        if (!peak || value > peak.value) peak = { time: s.time * 1000, value }
+      } else if (peak) {
+        events.push({ time: peak.time, kind: 'high-mem', value: peak.value })
+        peak = null
+      }
+    }
+    if (peak) events.push({ time: peak.time, kind: 'high-mem', value: peak.value })
   }
   // One event per run of empty buckets; a run reaching the end of the range is the offline case below.
   for (let i = 1; i < cpu.length; i++) {

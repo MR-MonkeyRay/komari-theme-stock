@@ -43,8 +43,8 @@ function makeHistory(buckets: RawBucket[], totalBuckets: number): HistoryResult 
   }
 }
 
-function candle(index: number, close: number): Candle {
-  return { time: T0 / 1000 + index * STEP, open: close, high: close, low: close, close, avg: close }
+function candle(index: number, close: number, high = close): Candle {
+  return { time: T0 / 1000 + index * STEP, open: close, high, low: close, close, avg: close }
 }
 
 function empty(index: number): Slot {
@@ -156,6 +156,55 @@ describe('inferEvents', () => {
     ]
     expect(inferEvents(atBoundary, [], null, true, null)).toEqual([
       { time: T0 + 2 * STEP_MS, kind: 'rise', value: CPU_EVENT.rise + 2 },
+    ])
+  })
+
+  it('resets the cool streak on a close between fall and rise', () => {
+    const interrupted = [candle(0, 80), candle(1, 80), candle(2, 80), candle(3, 70), candle(4, 77), candle(5, 70)]
+    expect(inferEvents(interrupted, [], null, true, null)).toEqual([
+      { time: T0 + 2 * STEP_MS, kind: 'rise', value: 80 },
+    ])
+
+    const recovered = [candle(0, 80), candle(1, 80), candle(2, 80), candle(3, 70), candle(4, 70)]
+    expect(inferEvents(recovered, [], null, true, null)).toEqual([
+      { time: T0 + 4 * STEP_MS, kind: 'fall', value: 70 },
+      { time: T0 + 2 * STEP_MS, kind: 'rise', value: 80 },
+    ])
+  })
+
+  it('emits one high-mem event per episode at its peak bucket', () => {
+    const mem: Slot[] = [
+      candle(0, 80, 85),
+      candle(1, 80, 90),
+      candle(2, 80, 96),
+      candle(3, 80, 93),
+      candle(4, 80, 89),
+      candle(5, 80, 92),
+      candle(6, 80, 98),
+      candle(7, 80, 80),
+    ]
+    expect(inferEvents([], mem, 100, true, null)).toEqual([
+      { time: T0 + 6 * STEP_MS, kind: 'high-mem', value: 98 },
+      { time: T0 + 2 * STEP_MS, kind: 'high-mem', value: 96 },
+    ])
+  })
+
+  it('ends a high-mem run at an empty slot and emits a run open at the end', () => {
+    const withGap: Slot[] = [
+      candle(0, 80, 91),
+      candle(1, 80, 95),
+      empty(2),
+      candle(3, 80, 94),
+      candle(4, 80, 80),
+    ]
+    expect(inferEvents([], withGap, 100, true, null)).toEqual([
+      { time: T0 + 3 * STEP_MS, kind: 'high-mem', value: 94 },
+      { time: T0 + 1 * STEP_MS, kind: 'high-mem', value: 95 },
+    ])
+
+    const openAtEnd: Slot[] = [candle(0, 80, 80), candle(1, 80, 92), candle(2, 80, 97), candle(3, 80, 93)]
+    expect(inferEvents([], openAtEnd, 100, true, null)).toEqual([
+      { time: T0 + 2 * STEP_MS, kind: 'high-mem', value: 97 },
     ])
   })
 

@@ -167,6 +167,10 @@
 .qb-price.off .qb-change {
   color: var(--text-3);
 }
+/* High live CPU stays red in both conventions; the change line keeps its direction color. */
+.qb-price.is-hot > b {
+  color: var(--alert);
+}
 
 .quote-banner .statbook {
   display: grid;
@@ -1317,11 +1321,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* High-load alerts and recovery keep fixed hues in both up/down conventions. */
 .ev-rise b {
-  color: var(--up);
+  color: var(--alert);
 }
 .ev-fall b {
-  color: var(--down);
+  color: var(--online);
 }
 .ev-gap b,
 .ev-offline b {

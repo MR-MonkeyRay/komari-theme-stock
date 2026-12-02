@@ -11,6 +11,7 @@ import { ago, clock, finite, pct, ratio, signed, utcOffset } from '../../lib/for
 import { useIsPhone } from '../../lib/media'
 import type { Row } from '../../lib/model'
 import { usePrefs, type ChartStyle, type Range, type ThemeSettings } from '../../lib/settings'
+import { HOT } from '../../lib/thresholds'
 import { Flag, Segmented, Tick, Tip } from '../primitives'
 import { EventsPanel, InfoPanel, LocationPanel, NetworkPanel, StatBook } from './Panels'
 import { UptimeStrip } from './Uptime'
@@ -95,6 +96,7 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
   // Relative change is noise when the range opens near zero.
   const changePct = finite(change) && finite(open) && open >= 5 ? (change / open) * 100 : null
   const dir = !r.online ? 'off' : finite(change) ? (change > 0.05 ? 'up' : change < -0.05 ? 'down' : 'flat') : 'flat'
+  const hot = r.online && finite(r.cpu) && r.cpu >= HOT.cpu
   const idx = rows.findIndex((x) => x.node.uuid === uuid)
   const loading = history.isFetching && !h
   // Charts refit when data for a new range (or node) arrives, not when the range is clicked.
@@ -214,7 +216,7 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
     </>
   )
   const quote = (
-    <div className={clsx('qb-price', dir)}>
+    <div className={clsx('qb-price', dir, hot && 'is-hot')}>
       <span className="qb-label">{r.online ? 'CPU' : t('detail.cpuLast')}</span>
       <b className="num">
         <Tick value={price} threshold={0.5}>{pct(price)}</Tick>

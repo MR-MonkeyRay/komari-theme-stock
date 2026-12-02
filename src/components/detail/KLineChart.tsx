@@ -365,9 +365,9 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
       .sort((a, b) => a.time - b.time)
       .map((e) =>
         e.kind === 'rise'
-          ? { time: asTs(e.time), position: 'aboveBar', shape: 'arrowUp', color: cssVar('--up'), size: 0.7 }
+          ? { time: asTs(e.time), position: 'aboveBar', shape: 'arrowUp', color: cssVar('--alert'), size: 0.7 }
           : e.kind === 'fall'
-            ? { time: asTs(e.time), position: 'belowBar', shape: 'arrowDown', color: cssVar('--down'), size: 0.7 }
+            ? { time: asTs(e.time), position: 'belowBar', shape: 'arrowDown', color: cssVar('--online'), size: 0.7 }
             : { time: asTs(e.time), position: 'aboveBar', shape: 'circle', color: cssVar('--warn'), size: 0.6 },
       )
     m.candle.setMarkers(line ? [] : list)
