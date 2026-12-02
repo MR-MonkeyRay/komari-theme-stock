@@ -36,6 +36,9 @@ jobs:
       - name: Lint
         run: npm run lint -- --deny-warnings
 
+      - name: Unit tests
+        run: npm test
+
       - name: Type-check, build and package
         run: npm run package
 

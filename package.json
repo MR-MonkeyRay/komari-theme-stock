@@ -9,6 +9,7 @@
     "dev": "vite",
     "build": "tsc -b && node scripts/check-locales.mjs && vite build",
     "lint": "oxlint",
+    "test": "vitest run",
     "preview": "vite preview",
     "package": "npm run build && node scripts/package-theme.mjs",
     "dev:mock": "vite --mode mock",
@@ -54,6 +55,7 @@
     "oxlint": "^1.95.0",
     "typescript": "~7.0.2",
     "vite": "^8.3.8",
+    "vitest": "^5.1.2",
     "world-countries": "^5.1.0"
   },
   "overrides": {
