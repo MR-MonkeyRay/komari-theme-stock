@@ -7,6 +7,7 @@
     "loading": "Cargando…",
     "retry": "Reintentar",
     "retrying": "Reintentando…",
+    "reload": "Recargar página",
     "close": "Cerrar",
     "all": "Todos",
     "candle": "Velas",
@@ -264,7 +265,8 @@
     "current": "Ahora",
     "facts": "Datos del nodo",
     "missing": "Este nodo no existe o no es público",
-    "back": "Volver a la lista"
+    "back": "Volver a la lista",
+    "loadFailed": "No se pudo cargar esta vista"
   },
   "chart": {
     "avg": "Prom",

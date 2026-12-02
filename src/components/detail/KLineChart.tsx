@@ -9,8 +9,9 @@ import { isCandle, movingAverage, volumeBars, type Candle, type Slot, type Volum
 import { size } from '../../lib/format'
 import { isPhone } from '../../lib/media'
 import type { ChartStyle } from '../../lib/settings'
-import { asTs, baseChartOptions, breakAtGaps, chartPalette, crosshairLabel, HIDE_AREA, HIDE_LINE, localLabel, onGrid, revealTime } from './chartBase'
+import { asTs, baseChartOptions, breakAtGaps, chartPalette, HIDE_AREA, HIDE_LINE, localLabel, onGrid, revealTime } from './chartBase'
 import { bucketAt, releaseTime, shareRange, sharedRangeFor, shareTime, stepTime, togglePin, useChartSync, userGesture, type SharedRange } from './chartSync'
+import { crosshairLabel } from './chartTime'
 import { PinMark } from './pinLine'
 
 // On phones the axis drops the "/s" (the legend above it keeps it), so it is as narrow as the others.

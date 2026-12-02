@@ -7,6 +7,7 @@
     "loading": "Memuat…",
     "retry": "Coba lagi",
     "retrying": "Mencoba lagi…",
+    "reload": "Muat ulang halaman",
     "close": "Tutup",
     "all": "Semua",
     "candle": "Candle",
@@ -250,7 +251,8 @@
     "current": "Sekarang",
     "facts": "Info node",
     "missing": "Node ini tidak ada atau tidak publik",
-    "back": "Kembali ke daftar"
+    "back": "Kembali ke daftar",
+    "loadFailed": "Tidak dapat memuat tampilan ini"
   },
   "chart": {
     "avg": "Rata",

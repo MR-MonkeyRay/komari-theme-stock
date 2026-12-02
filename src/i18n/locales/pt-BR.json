@@ -7,6 +7,7 @@
     "loading": "Carregando…",
     "retry": "Tentar de novo",
     "retrying": "Tentando de novo…",
+    "reload": "Recarregar página",
     "close": "Fechar",
     "all": "Todos",
     "candle": "Velas",
@@ -264,7 +265,8 @@
     "current": "Agora",
     "facts": "Dados do nó",
     "missing": "Este nó não existe ou não é público",
-    "back": "Voltar à lista"
+    "back": "Voltar à lista",
+    "loadFailed": "Não foi possível carregar esta visualização"
   },
   "chart": {
     "avg": "Méd",

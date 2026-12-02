@@ -7,6 +7,7 @@
     "loading": "載入中…",
     "retry": "重試",
     "retrying": "正在重試…",
+    "reload": "重新整理頁面",
     "close": "關閉",
     "all": "全部",
     "candle": "蠟燭圖",
@@ -250,7 +251,8 @@
     "current": "目前",
     "facts": "節點資料",
     "missing": "節點不存在或未公開",
-    "back": "返回列表"
+    "back": "返回列表",
+    "loadFailed": "無法載入此檢視"
   },
   "chart": {
     "avg": "均",

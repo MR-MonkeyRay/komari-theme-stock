@@ -7,6 +7,7 @@
     "loading": "加载中…",
     "retry": "重试",
     "retrying": "正在重试…",
+    "reload": "刷新页面",
     "close": "关闭",
     "all": "全部",
     "candle": "蜡烛图",
@@ -250,7 +251,8 @@
     "current": "当前",
     "facts": "节点资料",
     "missing": "节点不存在或未公开",
-    "back": "返回列表"
+    "back": "返回列表",
+    "loadFailed": "无法加载此视图"
   },
   "chart": {
     "avg": "均",

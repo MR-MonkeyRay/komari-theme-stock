@@ -846,6 +846,16 @@
   inset: 38px 72px 32px 12px;
   opacity: 0.6;
 }
+.chunk-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 12px;
+  font-size: 12px;
+  text-align: center;
+}
 .kline-watermark {
   position: absolute;
   top: 36px;
@@ -1730,6 +1740,14 @@
   .chart-mini .kline,
   .chart-load .kline {
     height: 150px;
+  }
+  /* Keep the reload button labeled and framed (chrome.css turns .tool-btn into a 36px icon button). */
+  .chunk-error .tool-btn {
+    width: auto;
+    height: 30px;
+    padding: 0 12px;
+    background: var(--bg-inset);
+    border-color: var(--line-strong);
   }
   .chart-tools .chart-now,
   .lg-ma,

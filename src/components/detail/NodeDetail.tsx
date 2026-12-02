@@ -2,7 +2,7 @@ import * as Dialog from '@radix-ui/react-dialog'
 import clsx from 'clsx'
 import { ChevronLeft, ChevronRight, LocateFixed, X } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useMatch, useNavigate } from 'react-router'
 import { fitRange, RANGE_SPEC, useAvailableRanges, useClientOps, useConnHistory, useExpiryLeadDays, useHistory, useIsAdmin, useOfflineNotices, type NodeTraffic, type TrafficSum } from '../../lib/api'
@@ -16,8 +16,9 @@ import { EventsPanel, InfoPanel, LocationPanel, NetworkPanel, StatBook } from '.
 import { UptimeStrip } from './Uptime'
 import { closeUptimeDay } from './uptimeDay'
 import type { Time } from 'lightweight-charts'
-import { crosshairLabel } from './chartBase'
 import { bucketAt, resetSync, setPin, shareRange, stepTime, useChartSync } from './chartSync'
+import { crosshairLabel } from './chartTime'
+import { LazyBox } from './LazyBox'
 import { KLineChart } from './lazyChart'
 import { LoadPanel } from './LoadPanel'
 import { PingPanel, type PingPick } from './PingPanel'
@@ -291,7 +292,6 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
         </header>
       )}
 
-      <Suspense fallback={<div className="detail-grid" aria-busy="true" />}>
       <div className="detail-grid" ref={grid}>
         <div className="detail-main">
           <section className="panel chart-panel chart-main">
@@ -317,7 +317,9 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
                 <Segmented className="range-tabs" value={range} options={available.ranges} onChange={onRange} label={t('detail.range')} />
               </div>
             </div>
-            <KLineChart look={settings.chartStyle} marks={marks.cpu} slots={cpu} volume={volume} sub={sub} onSub={onSub} conn={conn} format={fmtPct} percent ma loading={loading} stale={stale} offline={!r.online} label={t('detail.cpuTitle')} rangeKey={dataKey} />
+            <LazyBox kind="chart">
+              <KLineChart look={settings.chartStyle} marks={marks.cpu} slots={cpu} volume={volume} sub={sub} onSub={onSub} conn={conn} format={fmtPct} percent ma loading={loading} stale={stale} offline={!r.online} label={t('detail.cpuTitle')} rangeKey={dataKey} />
+            </LazyBox>
           </section>
 
           <PingPanel uuid={uuid} range={range} refreshSeconds={settings.refreshSeconds} offline={!r.online} pick={ping} onPick={onPing} />
@@ -334,7 +336,9 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
                   <RangeNote stats={memStats} />
                 </span>
               </div>
-              <KLineChart look={settings.chartStyle} marks={marks.mem} slots={mem} format={fmtGiB} loading={loading} stale={stale} offline={!r.online} label={t('detail.memUsed')} rangeKey={dataKey} />
+              <LazyBox kind="chart">
+                <KLineChart look={settings.chartStyle} marks={marks.mem} slots={mem} format={fmtGiB} loading={loading} stale={stale} offline={!r.online} label={t('detail.memUsed')} rangeKey={dataKey} />
+              </LazyBox>
             </section>
             <section className="panel chart-panel chart-mini">
               <div className="panel-head compact">
@@ -347,7 +351,9 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
                   <RangeNote stats={diskStats} />
                 </span>
               </div>
-              <KLineChart look={settings.chartStyle} slots={disk} format={fmtGiB} loading={loading} stale={stale} offline={!r.online} label={t('detail.diskUsed')} rangeKey={dataKey} />
+              <LazyBox kind="chart">
+                <KLineChart look={settings.chartStyle} slots={disk} format={fmtGiB} loading={loading} stale={stale} offline={!r.online} label={t('detail.diskUsed')} rangeKey={dataKey} />
+              </LazyBox>
             </section>
           </div>
 
@@ -366,7 +372,6 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
           <LoadPanel r={r} h={h} look={settings.chartStyle} loading={loading} stale={stale} rangeKey={dataKey} />
         </aside>
       </div>
-      </Suspense>
 
       {pin !== null && (
         <div className="pin-bar" role="group" aria-label={t('chart.pinned', { time: pinText })}>

@@ -1,6 +1,6 @@
 import type { IChartApi, IPanePrimitive, IPrimitivePaneRenderer, IPrimitivePaneView, ISeriesPrimitive, ISeriesPrimitiveAxisView, PaneAttachedParameter, SeriesAttachedParameter, Time } from 'lightweight-charts'
 import { cssVar } from '../../lib/appearance'
-import { crosshairLabel } from './chartBase'
+import { crosshairLabel } from './chartTime'
 
 type DrawTarget = Parameters<IPrimitivePaneRenderer['draw']>[0]
 

@@ -7,6 +7,7 @@
     "loading": "Lädt…",
     "retry": "Wiederholen",
     "retrying": "Wird wiederholt…",
+    "reload": "Seite neu laden",
     "close": "Schließen",
     "all": "Alle",
     "candle": "Kerzen",
@@ -264,7 +265,8 @@
     "current": "Aktuell",
     "facts": "Knotendaten",
     "missing": "Dieser Knoten existiert nicht oder ist nicht öffentlich",
-    "back": "Zurück zur Liste"
+    "back": "Zurück zur Liste",
+    "loadFailed": "Ansicht konnte nicht geladen werden"
   },
   "chart": {
     "avg": "Ø",

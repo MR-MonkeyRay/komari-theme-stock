@@ -7,6 +7,7 @@
     "loading": "Chargement…",
     "retry": "Réessayer",
     "retrying": "Nouvelle tentative…",
+    "reload": "Recharger la page",
     "close": "Fermer",
     "all": "Tous",
     "candle": "Bougies",
@@ -264,7 +265,8 @@
     "current": "Actuel",
     "facts": "Infos du nœud",
     "missing": "Ce nœud n'existe pas ou n'est pas public",
-    "back": "Retour à la liste"
+    "back": "Retour à la liste",
+    "loadFailed": "Impossible de charger cette vue"
   },
   "chart": {
     "avg": "Moy",

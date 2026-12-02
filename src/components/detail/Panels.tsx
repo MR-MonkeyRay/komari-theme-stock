@@ -3,7 +3,7 @@ import clsx from 'clsx'
 import copy from 'copy-to-clipboard'
 import { Check, Copy, Eye, EyeOff, Lock } from 'lucide-react'
 import type { TFunction } from 'i18next'
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { lazy, useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { create } from 'zustand'
 import type { ClientOps, OfflineNotice, TrafficSum } from '../../lib/api'
@@ -16,6 +16,7 @@ import { CPU_EVENT, QUOTA } from '../../lib/thresholds'
 import { Tags } from '../QuoteBoard'
 import { Pair, Tick, Tip, TipRoot, TipTrigger } from '../primitives'
 import { shareTime } from './chartSync'
+import { LazyBox } from './LazyBox'
 
 const WorldMap = lazy(() => import('./WorldMap'))
 
@@ -75,9 +76,9 @@ export function LocationPanel({ r }: { r: Row }) {
           </Tip>
         )}
       </div>
-      <Suspense fallback={<div className="world-map skeleton" />}>
+      <LazyBox kind="map">
         <WorldMap lat={r.region.lat} lng={r.region.lng} online={r.online} />
-      </Suspense>
+      </LazyBox>
     </section>
   )
 }

@@ -7,6 +7,7 @@
     "loading": "Loading…",
     "retry": "Retry",
     "retrying": "Retrying…",
+    "reload": "Reload page",
     "close": "Close",
     "all": "All",
     "candle": "Candles",
@@ -264,7 +265,8 @@
     "current": "Now",
     "facts": "Node info",
     "missing": "This node doesn't exist or isn't public",
-    "back": "Back to list"
+    "back": "Back to list",
+    "loadFailed": "Couldn't load this view"
   },
   "chart": {
     "avg": "Avg",

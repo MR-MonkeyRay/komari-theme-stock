@@ -4,7 +4,7 @@ import clsx from 'clsx'
 import { ChevronDown } from 'lucide-react'
 import type { TFunction } from 'i18next'
 import type { Time } from 'lightweight-charts'
-import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react'
+import { lazy, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { usePingHistory, usePingStats, usePingTasks } from '../../lib/api'
 import { finite, monthDayTime } from '../../lib/format'
@@ -13,8 +13,9 @@ import { buildPingLines, lossText, ms, PING_SLOTS, type PingLineData, type PingP
 import type { Range } from '../../lib/settings'
 import type { PingTask, PingTaskStats } from '../../lib/types'
 import { Tip, TipRoot, TipTrigger } from '../primitives'
-import { crosshairLabel } from './chartBase'
 import { bucketAt, useChartSync } from './chartSync'
+import { crosshairLabel } from './chartTime'
+import { LazyBox } from './LazyBox'
 
 const PingChart = lazy(() => import('./PingChart'))
 
@@ -314,7 +315,7 @@ export function PingPanel({ uuid, range, refreshSeconds, offline, pick, onPick }
           {more}
         </div>
       )}
-      <Suspense fallback={<div className="kline skeleton" />}>
+      <LazyBox kind="chart">
         <PingChart
           lines={lines}
           selected={selected}
@@ -326,7 +327,7 @@ export function PingPanel({ uuid, range, refreshSeconds, offline, pick, onPick }
           legend={legend}
           legendPinned={onPin}
         />
-      </Suspense>
+      </LazyBox>
     </section>
   )
 }

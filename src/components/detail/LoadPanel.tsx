@@ -6,6 +6,7 @@ import { buildCandles } from '../../lib/candles'
 import { finite, pct, size } from '../../lib/format'
 import type { Row } from '../../lib/model'
 import type { ChartStyle } from '../../lib/settings'
+import { LazyBox } from './LazyBox'
 import { KLineChart } from './lazyChart'
 import { Tip } from '../primitives'
 
@@ -59,7 +60,9 @@ export function LoadPanel({ r, h, look, loading, stale, rangeKey }: { r: Row; h:
           )}
         </span>
       </div>
-      <KLineChart look={look} slots={slots} format={fmtLoad} zero level={level} overlay={overlay} loading={loading} stale={stale} offline={!r.online} label={t('detail.loadTitle')} rangeKey={rangeKey} />
+      <LazyBox kind="chart">
+        <KLineChart look={look} slots={slots} format={fmtLoad} zero level={level} overlay={overlay} loading={loading} stale={stale} offline={!r.online} label={t('detail.loadTitle')} rangeKey={rangeKey} />
+      </LazyBox>
     </section>
   )
 }

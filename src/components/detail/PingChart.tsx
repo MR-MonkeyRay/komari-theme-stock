@@ -22,8 +22,9 @@ import { useTranslation } from 'react-i18next'
 import i18next from '../../i18n'
 import { cssVar, usePaletteVersion } from '../../lib/appearance'
 import { lossText, type PingLineData } from '../../lib/ping'
-import { asTs, baseChartOptions, breakAtGaps, chartPalette, crosshairLabel, HIDE_LINE, localLabel, revealTime } from './chartBase'
+import { asTs, baseChartOptions, breakAtGaps, chartPalette, HIDE_LINE, localLabel, revealTime } from './chartBase'
 import { bucketAt, releaseTime, shareRange, sharedRangeFor, shareTime, stepTime, togglePin, useChartSync, userGesture, type SharedRange } from './chartSync'
+import { crosshairLabel } from './chartTime'
 import { PinMark } from './pinLine'
 
 // --- min–max band -------------------------------------------------------------------------------

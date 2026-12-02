@@ -2,6 +2,7 @@ import { ColorType, CrosshairMode, LineStyle, TickMarkType, type ChartOptions, t
 import { cssVar } from '../../lib/appearance'
 import { monthDay } from '../../lib/format'
 import { isPhone } from '../../lib/media'
+import { crosshairLabel } from './chartTime'
 
 // Shared by the detail charts (K line and ping) so they read and behave as one set.
 
@@ -28,11 +29,6 @@ export function localLabel(time: Time, type?: TickMarkType) {
   if (type === TickMarkType.Year) return String(d.getFullYear())
   if (type === TickMarkType.Month || type === TickMarkType.DayOfMonth) return monthDay(d.getTime(), false)
   return `${two(d.getHours())}:${two(d.getMinutes())}`
-}
-
-export function crosshairLabel(time: Time) {
-  const d = new Date((time as number) * 1000)
-  return `${monthDay(d.getTime(), false)} ${two(d.getHours())}:${two(d.getMinutes())}`
 }
 
 /**
