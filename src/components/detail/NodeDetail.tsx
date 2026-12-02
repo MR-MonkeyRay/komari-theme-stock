@@ -77,9 +77,9 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
   // the previous range's points (kept while the new one loads) would stretch the time axis.
   const connQuery = useConnHistory(uuid, range, settings.refreshSeconds, sub === 'conn')
   const conn = connQuery.data && connQuery.data.range === h?.range ? connQuery.data.points : connQuery.isError ? null : undefined
-  const cpuStats = useMemo(() => rangeStats(cpu), [cpu])
-  const memStats = useMemo(() => rangeStats(mem), [mem])
-  const diskStats = useMemo(() => rangeStats(disk), [disk])
+  const cpuStats = useMemo(() => rangeStats(cpu, h?.interval, h?.end), [cpu, h?.interval, h?.end])
+  const memStats = useMemo(() => rangeStats(mem, h?.interval, h?.end), [mem, h?.interval, h?.end])
+  const diskStats = useMemo(() => rangeStats(disk, h?.interval, h?.end), [disk, h?.interval, h?.end])
 
   const st = r.online ? r.status : undefined
   const memTotal = (st?.ram_total || r.node.mem_total) / GIB || null
@@ -314,7 +314,7 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
                   </Tip>
                 )}
                 <span className="chart-now num">
-                  {t('detail.coverage')} <b>{cpuStats ? `${Math.round(cpuStats.coverage * 100)}%` : '—'}</b>
+                  {t('detail.coverage')} <b>{cpuStats && cpuStats.coverage !== null ? `${Math.round(cpuStats.coverage * 100)}%` : '—'}</b>
                 </span>
                 {/* A reading preference: kept in this browser, and the memory and disk charts follow it. */}
                 <Segmented className="range-tabs look-tabs" value={settings.chartStyle} options={LOOKS} format={(v) => (v === 'line' ? t('common.line') : t('common.candle'))} onChange={setLook} label={t('detail.chartStyle')} />

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { HistoryResult } from './api'
-import { buildCandles, inferEvents, type Candle, type Slot } from './candles'
+import { buildCandles, inferEvents, rangeStats, type Candle, type Slot } from './candles'
 import { CPU_EVENT } from './thresholds'
 
 const STEP = 300
@@ -228,5 +228,104 @@ describe('inferEvents', () => {
     expect(inferEvents([], [], null, false, null)).toEqual([
       { time: now, kind: 'offline' },
     ])
+  })
+})
+
+describe('rangeStats', () => {
+  it('reports full coverage when every slot in a completed range has data', () => {
+    const slots: Slot[] = [
+      { time: T0 / 1000, open: 10, high: 20, low: 5, close: 15, avg: 10 },
+      { time: T0 / 1000 + STEP, open: 15, high: 30, low: 12, close: 25, avg: 20 },
+      { time: T0 / 1000 + 2 * STEP, open: 25, high: 40, low: 20, close: 35, avg: 30 },
+      { time: T0 / 1000 + 3 * STEP, open: 35, high: 50, low: 30, close: 40, avg: 40 },
+    ]
+    const completed = rangeStats(slots, STEP, T0 + 4 * STEP_MS)
+    expect(completed).toEqual({
+      low: 5,
+      high: 50,
+      avg: 25,
+      p95: 40,
+      open: 10,
+      close: 40,
+      change: 30,
+      changePct: 300,
+      coverage: 1,
+    })
+
+    // While the newest slot is still filling, coverage stays 1 and every other stat still includes it.
+    const filling = rangeStats(slots, STEP, T0 + 3 * STEP_MS + 60_000)
+    expect(filling).toEqual(completed)
+  })
+
+  it('ignores an empty newest slot while it is still filling, and counts it once completed', () => {
+    const slots: Slot[] = [
+      { time: T0 / 1000, open: 20, high: 25, low: 15, close: 22, avg: 20 },
+      { time: T0 / 1000 + STEP, open: 22, high: 35, low: 20, close: 30, avg: 30 },
+      { time: T0 / 1000 + 2 * STEP, open: 30, high: 45, low: 28, close: 40, avg: 40 },
+      empty(3),
+    ]
+
+    const filling = rangeStats(slots, STEP, T0 + 3 * STEP_MS + 60_000)
+    expect(filling).toEqual({
+      low: 15,
+      high: 45,
+      avg: 30,
+      p95: 40,
+      open: 20,
+      close: 40,
+      change: 20,
+      changePct: 100,
+      coverage: 1,
+    })
+
+    const completed = rangeStats(slots, STEP, T0 + 4 * STEP_MS)
+    expect(completed?.coverage).toBe(0.75)
+  })
+
+  it('counts a gap in the middle and drops a filling newest slot from both counts', () => {
+    const withEmptyTip: Slot[] = [candle(0, 20), empty(1), candle(2, 40), empty(3)]
+    expect(rangeStats(withEmptyTip, STEP, T0 + 3 * STEP_MS + 60_000)?.coverage).toBeCloseTo(2 / 3)
+
+    const withFilledTip: Slot[] = [
+      candle(0, 20),
+      empty(1),
+      candle(2, 40),
+      { time: T0 / 1000 + 3 * STEP, open: 40, high: 95, low: 10, close: 60, avg: 60 },
+    ]
+    const whileFilling = rangeStats(withFilledTip, STEP, T0 + 3 * STEP_MS + 60_000)
+    expect(whileFilling).toEqual({
+      low: 10,
+      high: 95,
+      avg: 40,
+      p95: 60,
+      open: 20,
+      close: 60,
+      change: 40,
+      changePct: 200,
+      coverage: 2 / 3,
+    })
+
+    const onceCompleted = rangeStats(withFilledTip, STEP, T0 + 4 * STEP_MS)
+    expect(onceCompleted?.coverage).toBe(0.75)
+  })
+
+  it('returns null coverage with unchanged stats when only the filling slot exists', () => {
+    const slots: Slot[] = [{ time: T0 / 1000, open: 20, high: 40, low: 10, close: 30, avg: 25 }]
+
+    expect(rangeStats(slots, STEP, T0 + 60_000)).toEqual({
+      low: 10,
+      high: 40,
+      avg: 25,
+      p95: 25,
+      open: 20,
+      close: 30,
+      change: 10,
+      changePct: 50,
+      coverage: null,
+    })
+
+    vi.useFakeTimers()
+    vi.setSystemTime(T0 + 60_000)
+    expect(rangeStats(slots, STEP)?.coverage).toBeNull()
   })
 })

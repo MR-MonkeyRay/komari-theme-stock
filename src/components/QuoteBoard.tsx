@@ -471,7 +471,8 @@ export const QuoteBoard = memo(function QuoteBoard({ rows, view, paused, onHold,
         ) : (
           visible.map((g) => {
             const online = g.rows.filter((r) => r.online)
-            const cpuAvg = online.length ? online.reduce((a, r) => a + (r.cpu ?? 0), 0) / online.length : null
+            const cpus = online.map((r) => r.cpu).filter(finite)
+            const cpuAvg = cpus.length ? cpus.reduce((a, b) => a + b, 0) / cpus.length : null
             return (
               <section key={g.key} className="group" aria-label={g.label}>
                 {settings.groupBy !== 'none' && (

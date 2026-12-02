@@ -257,7 +257,8 @@ export function InfoPanel({ r, admin, now, leadDays, ops, notice }: { r: Row; ad
   const expiry = parseTime(n.expired_at)
   const left = daysLeft(n, now)
   const amount = finite(n.price) && n.price > 0 ? `${n.currency ? n.currency + ' ' : ''}${n.price.toLocaleString(i18n.language, { minimumFractionDigits: 2, maximumFractionDigits: 4 })}` : n.price === -1 ? t('panel.free') : '—'
-  const billing = admin && (amount !== '—' || expiry !== null || cycle !== 0)
+  // Komari defaults billing_cycle to 30 on every node, so only an explicit price (or -1 for free) or expiry opens the tab.
+  const billing = admin && (amount !== '—' || expiry !== null)
   const machine = admin && (!!ops || !!notice)
   const swapTotal = st?.swap_total || n.swap_total || 0
   const tab: InfoTab = (picked === 'billing' && billing) || (picked === 'machine' && machine) ? picked : 'system'

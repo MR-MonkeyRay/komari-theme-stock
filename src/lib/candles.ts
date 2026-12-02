@@ -125,15 +125,24 @@ export interface RangeStats {
   close: number
   change: number
   changePct: number | null
-  coverage: number
+  coverage: number | null
 }
 
-export function rangeStats(slots: Slot[]): RangeStats | null {
+/**
+ * Summary statistics for a candle series. When `interval` (seconds) is given, a newest slot whose
+ * bucket is still filling (`time + interval > end`, with `end` in ms) is left out of both counts
+ * of `coverage` so an empty tip does not read as a missed report; every other stat uses all candles.
+ */
+export function rangeStats(slots: Slot[], interval?: number, end = Date.now()): RangeStats | null {
   const candles = slots.filter(isCandle)
   if (!candles.length) return null
   const avgs = candles.map((c) => c.avg).sort((a, b) => a - b)
   const open = candles[0].open
   const close = candles[candles.length - 1].close
+  const last = slots[slots.length - 1]
+  const filling = interval !== undefined && Number.isFinite(interval) && interval > 0 && Number.isFinite(end) && (last.time + interval) * 1000 > end
+  const completedSlots = filling ? slots.length - 1 : slots.length
+  const completedCandles = filling && isCandle(last) ? candles.length - 1 : candles.length
   return {
     low: Math.min(...candles.map((c) => c.low)),
     high: Math.max(...candles.map((c) => c.high)),
@@ -144,7 +153,7 @@ export function rangeStats(slots: Slot[]): RangeStats | null {
     close,
     change: close - open,
     changePct: open > 0 ? ((close - open) / open) * 100 : null,
-    coverage: candles.length / slots.length,
+    coverage: completedSlots > 0 ? completedCandles / completedSlots : null,
   }
 }
 
