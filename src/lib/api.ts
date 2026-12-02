@@ -14,8 +14,11 @@ export const RANGE_SPEC: Record<Range, { hours: number; points: number }> = {
   '7d': { hours: 168, points: 168 },
 }
 
-// The load chart's 1-minute load and swap ride along, so its buckets are the CPU chart's.
-export const HISTORY_KEYS = ['cpu.usage', 'memory.used', 'disk.used', 'net.out.rate', 'net.in.rate', 'load.average', 'swap.used'] as const
+// The load chart's 1-minute load and swap ride along so its buckets match the CPU chart's.
+// Only candle series need max/min/last; throughput and swap are read only from avg.
+const CANDLE_KEYS = ['cpu.usage', 'memory.used', 'disk.used', 'load.average'] as const
+const AVG_ONLY_KEYS = ['net.out.rate', 'net.in.rate', 'swap.used'] as const
+export const HISTORY_KEYS = [...CANDLE_KEYS, ...AVG_ONLY_KEYS] as const
 export type HistoryKey = (typeof HISTORY_KEYS)[number]
 
 async function getPublic(signal?: AbortSignal): Promise<PublicSettings> {
@@ -214,32 +217,39 @@ export interface HistoryResult {
   agg: Record<Aggregation, SeriesMap>
 }
 
+const HISTORY_AGGS = ['max', 'min', 'last', 'avg'] as const
+
+/** Fetches one node's history in one batch: max/min/last for candle keys only, avg for all. */
+export async function fetchHistory(uuid: string, range: Range, signal?: AbortSignal): Promise<HistoryResult> {
+  const spec = RANGE_SPEC[range]
+  const base = { entity_ids: [uuid], hours: spec.hours, max_points: spec.points }
+  const results = await rpcBatch<MetricQueryResult[]>(
+    HISTORY_AGGS.map((aggregation) => ({
+      method: 'public:queryMetrics',
+      params: { metric_keys: aggregation === 'avg' ? HISTORY_KEYS : CANDLE_KEYS, ...base, aggregation },
+    })),
+    signal,
+  )
+  const avg = results[HISTORY_AGGS.indexOf('avg')]
+  const interval = avg.series?.find((s) => s.interval_seconds)?.interval_seconds ?? (spec.hours * 3600) / spec.points
+  return {
+    range,
+    interval,
+    start: Date.parse(avg.start),
+    end: Date.parse(avg.end),
+    agg: Object.fromEntries(HISTORY_AGGS.map((a, i) => [a, toMap(results[i])])) as Record<Aggregation, SeriesMap>,
+  }
+}
+
 /** OHLC source for one node: max/min/last/avg aggregations in one batched request. */
 export function useHistory(uuid: string | undefined, range: Range, refreshSeconds: number) {
-  const spec = RANGE_SPEC[range]
   return useQuery<HistoryResult>({
     queryKey: ['history', uuid, range],
     enabled: !!uuid,
     // While another range of the same node loads, keep the old one (dimmed); never another node's.
     placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === uuid ? prev : undefined),
     refetchInterval: Math.max(30, refreshSeconds * 10) * 1000,
-    queryFn: async ({ signal }): Promise<HistoryResult> => {
-      const aggs: Aggregation[] = ['max', 'min', 'last', 'avg']
-      const params = { metric_keys: HISTORY_KEYS, entity_ids: [uuid], hours: spec.hours, max_points: spec.points }
-      const results = await rpcBatch<MetricQueryResult[]>(
-        aggs.map((aggregation) => ({ method: 'public:queryMetrics', params: { ...params, aggregation } })),
-        signal,
-      )
-      const first = results[0]
-      const interval = first.series?.find((s) => s.interval_seconds)?.interval_seconds ?? (spec.hours * 3600) / spec.points
-      return {
-        range,
-        interval,
-        start: Date.parse(first.start),
-        end: Date.parse(first.end),
-        agg: Object.fromEntries(aggs.map((a, i) => [a, toMap(results[i])])) as Record<Aggregation, SeriesMap>,
-      }
-    },
+    queryFn: ({ signal }) => fetchHistory(uuid!, range, signal),
   })
 }
 
@@ -309,6 +319,48 @@ export interface PingHistory {
   retainedFrom: number | null
 }
 
+const PING_AGGS = ['avg', 'min', 'max'] as const
+const PING_AVG_KEYS = ['ping.latency_ms', 'ping.loss'] as const
+const PING_BAND_KEYS = ['ping.latency_ms'] as const
+
+/** Fetches one node's ping latency (avg/min/max) and loss (avg only) in one batched request. */
+export async function fetchPingHistory(uuid: string, range: Range, signal?: AbortSignal): Promise<Omit<PingHistory, 'retainedFrom'>> {
+  const spec = RANGE_SPEC[range]
+  const base = { entity_id: uuid, hours: spec.hours, max_points: spec.points }
+  const results = await rpcBatch<MetricQueryResult[]>(
+    PING_AGGS.map((aggregation) => ({
+      method: 'public:queryMetrics',
+      params: { metric_keys: aggregation === 'avg' ? PING_AVG_KEYS : PING_BAND_KEYS, ...base, aggregation },
+    })),
+    signal,
+  )
+  const lines = new Map<string, PingLine>()
+  const line = (id: string) => {
+    let l = lines.get(id)
+    if (!l) lines.set(id, (l = { avg: new Map(), min: new Map(), max: new Map(), loss: new Map() }))
+    return l
+  }
+  results.forEach((res, k) => {
+    const agg = PING_AGGS[k]
+    for (const s of res.series ?? []) {
+      const id = s.tags?.task_id
+      if (!id) continue
+      const isLoss = s.metric_key === 'ping.loss'
+      if (isLoss && agg !== 'avg') continue
+      const target = isLoss ? line(id).loss : line(id)[agg]
+      for (const p of s.points ?? []) target.set(Date.parse(p.time), p.value)
+    }
+  })
+  const avg = results[PING_AGGS.indexOf('avg')]
+  return {
+    range,
+    interval: avg.series?.find((s) => s.interval_seconds)?.interval_seconds ?? (spec.hours * 3600) / spec.points,
+    start: Date.parse(avg.start),
+    end: Date.parse(avg.end),
+    lines,
+  }
+}
+
 /**
  * Latency and loss for one node over the same range and bucket count as the CPU chart, so the time
  * axes line up. avg drives the lines; min/max give the single-carrier band.
@@ -329,39 +381,7 @@ export function usePingHistory(uuid: string | undefined, range: Range, refreshSe
     placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === uuid ? prev : undefined),
     refetchInterval: Math.max(30, refreshSeconds * 10) * 1000,
     select: withRetention,
-    queryFn: async ({ signal }) => {
-      const params = { metric_keys: ['ping.latency_ms', 'ping.loss'], entity_id: uuid, hours: spec.hours, max_points: spec.points }
-      const aggs: Aggregation[] = ['avg', 'min', 'max']
-      const results = await rpcBatch<MetricQueryResult[]>(
-        aggs.map((aggregation) => ({ method: 'public:queryMetrics', params: { ...params, aggregation } })),
-        signal,
-      )
-      const lines = new Map<string, PingLine>()
-      const line = (id: string) => {
-        let l = lines.get(id)
-        if (!l) lines.set(id, (l = { avg: new Map(), min: new Map(), max: new Map(), loss: new Map() }))
-        return l
-      }
-      results.forEach((res, k) => {
-        for (const s of res.series ?? []) {
-          const id = s.tags?.task_id
-          if (!id) continue
-          const isLoss = s.metric_key === 'ping.loss'
-          if (isLoss && aggs[k] !== 'avg') continue
-          const target = isLoss ? line(id).loss : line(id)[aggs[k] as 'avg' | 'min' | 'max']
-          for (const p of s.points ?? []) target.set(Date.parse(p.time), p.value)
-        }
-      })
-      const first = results[0]
-      const end = Date.parse(first.end)
-      return {
-        range,
-        interval: first.series?.find((s) => s.interval_seconds)?.interval_seconds ?? (spec.hours * 3600) / spec.points,
-        start: Date.parse(first.start),
-        end,
-        lines,
-      }
-    },
+    queryFn: ({ signal }) => fetchPingHistory(uuid!, range, signal),
   })
 }
 
