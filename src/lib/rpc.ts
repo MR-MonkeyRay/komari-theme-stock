@@ -14,7 +14,13 @@ export class RpcError extends Error {
   }
 }
 
-const PERMANENT_CODES = new Set([401, 403, 404, -32040, -32041, -32044, -32050, -32601, -32602])
+const AUTH_DENIED_CODES = new Set([401, 403, -32040, -32041])
+const PERMANENT_CODES = new Set([...AUTH_DENIED_CODES, 404, -32044, -32050, -32601, -32602])
+
+/** True when Komari rejected the request for lack of a valid session or permission. */
+export function isAuthDenied(error: unknown): boolean {
+  return error instanceof RpcError && AUTH_DENIED_CODES.has(error.code)
+}
 
 /** True for errors a retry cannot fix (auth, permission, missing method/resource, bad params). */
 export function isPermanent(error: unknown): boolean {

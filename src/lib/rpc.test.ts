@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { RpcError, fetchJson, isPermanent, lastLatency, rpc, rpcBatch } from './rpc'
+import { RpcError, fetchJson, isAuthDenied, isPermanent, lastLatency, rpc, rpcBatch } from './rpc'
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -412,5 +412,23 @@ describe('isPermanent', () => {
     expect(isPermanent({ code: 401, message: 'fake' })).toBe(false)
     expect(isPermanent(null)).toBe(false)
     expect(isPermanent(undefined)).toBe(false)
+  })
+})
+
+describe('isAuthDenied', () => {
+  it.each([401, 403, -32040, -32041])('returns true for auth denial code %i', (code) => {
+    expect(isAuthDenied(new RpcError(code, 'denied'))).toBe(true)
+  })
+
+  it.each([404, 408, 429, 500, 502, 503, 504, -32044, -32050, -32601, -32602, -32603, -32011])('returns false for non-auth code %i', (code) => {
+    expect(isAuthDenied(new RpcError(code, 'other'))).toBe(false)
+  })
+
+  it('returns false for non-RpcError values', () => {
+    expect(isAuthDenied(new Error('401'))).toBe(false)
+    expect(isAuthDenied(new TypeError('Failed to fetch'))).toBe(false)
+    expect(isAuthDenied({ code: 401, message: 'fake' })).toBe(false)
+    expect(isAuthDenied(null)).toBe(false)
+    expect(isAuthDenied(undefined)).toBe(false)
   })
 })
