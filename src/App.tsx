@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useMatch } from 'react-router'
 import { useExpiryLeadDays, useIsAdmin, useLatestStatus, useMe, useMetricDefinitions, useNodes, usePublicSettings, useSparklines, useTraffic, type TrafficSum } from './lib/api'
 import { useAppearance } from './lib/appearance'
+import { isPlainShortcut } from './lib/keys'
 import { buildRows, connState, useHeld, useNow } from './lib/model'
 import { useShallow } from 'zustand/react/shallow'
 import { readSiteSettings, usePrefs, type ThemeSettings } from './lib/settings'
@@ -82,7 +83,7 @@ export default function App() {
   // "/" focuses search from anywhere outside inputs.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== '/' || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+      if (e.key !== '/' || !isPlainShortcut(e)) return
       if (document.querySelector('.drawer, .settings-panel, .sort-menu')) return
       e.preventDefault()
       searchRef.current?.focus()

@@ -8,6 +8,7 @@ import { useLocation, useMatch, useNavigate } from 'react-router'
 import { fitRange, RANGE_SPEC, useAvailableRanges, useClientOps, useConnHistory, useExpiryLeadDays, useHistory, useIsAdmin, useOfflineNotices, type NodeTraffic, type TrafficSum } from '../../lib/api'
 import { buildCandles, buildVolume, inferEvents, isCandle, rangeStats } from '../../lib/candles'
 import { ago, clock, finite, pct, ratio, signed, utcOffset } from '../../lib/format'
+import { isPlainShortcut } from '../../lib/keys'
 import { useIsPhone } from '../../lib/media'
 import type { Row } from '../../lib/model'
 import { usePrefs, type ChartStyle, type Range, type ThemeSettings } from '../../lib/settings'
@@ -462,7 +463,7 @@ export function NodeDetail({ rows, order, settings, traffic, now, ready }: { row
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement) return
+      if (!isPlainShortcut(e)) return
       if (e.key === '[') step(-1)
       if (e.key === ']') step(1)
     }

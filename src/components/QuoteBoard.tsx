@@ -289,13 +289,13 @@ export const QuoteBoard = memo(function QuoteBoard({ rows, view, paused, onHold,
     e.preventDefault()
   }
 
-  // In the search box: Esc clears and leaves, ↓ steps into the list (the first matching row).
+  // In the search box: Esc clears a non-empty box (keeping focus) or blurs an empty one; ↓ steps into the list (the first matching row).
   const onSearchKey = (e: KeyboardEvent<HTMLInputElement>) => {
     // Keys pressed while an IME is composing belong to the IME (Esc cancels the candidate).
     if (e.nativeEvent.isComposing) return
     if (e.key === 'Escape') {
-      setBoard({ q: '' })
-      e.currentTarget.blur()
+      if (query) setBoard({ q: '' })
+      else e.currentTarget.blur()
       e.preventDefault()
     } else if (e.key === 'ArrowDown') {
       const first = listRef.current?.querySelector<HTMLElement>('.qrow')
