@@ -106,7 +106,7 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
   // and pinned where its first offline stretch begins. A range still loading takes the day along
   // and gets it once its data is here; set any earlier, the reset above would clear it.
   const reach = now - RANGE_SPEC[available.ranges[available.ranges.length - 1] ?? range].hours * 3_600_000
-  const pendingDay = useRef<{ from: number; to: number; pin: number | null; range: Range } | null>(null)
+  const pendingDay = useRef<{ uuid: string; from: number; to: number; pin: number | null; range: Range } | null>(null)
   // Pin first: a pin out of view slides each chart's window to it, and lightweight-charts applies a
   // new window late, so the slide would land after the day's window and undo it.
   const applyDay = (d: { from: number; to: number; pin: number | null }) => {
@@ -116,9 +116,11 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
   const showDay = (from: number, to: number, pin: number | null) => {
     const hours = (k: Range) => RANGE_SPEC[k].hours
     const fits = available.ranges.find((k) => now - hours(k) * 3_600_000 <= from) ?? available.ranges[available.ranges.length - 1] ?? range
-    const day = { from, to: Math.min(to, now), pin, range: hours(range) >= hours(fits) ? range : fits }
-    if (day.range === range && h?.range === range) applyDay(day)
-    else {
+    const day = { uuid, from, to: Math.min(to, now), pin, range: hours(range) >= hours(fits) ? range : fits }
+    if (day.range === range && h?.range === range) {
+      pendingDay.current = null
+      applyDay(day)
+    } else {
       pendingDay.current = day
       if (day.range !== range) onRange(day.range)
     }
@@ -127,14 +129,19 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
   }
   useEffect(() => {
     const day = pendingDay.current
-    if (!day || h?.range !== day.range) return
+    if (!day) return
+    if (day.uuid !== uuid) {
+      pendingDay.current = null
+      return
+    }
+    if (h?.range !== day.range) return
     pendingDay.current = null
     // The charts take in the new range's data over the next frame; a window set in the same tick
     // finds no bars to place it on and is lost to their fit.
     let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(() => applyDay(day))))
     return () => cancelAnimationFrame(frame)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [h?.range, dataKey])
+  }, [uuid, h?.range, dataKey])
 
   // The pinned time, shown once for all charts: a chip in the CPU chart's head, and on phones a bar
   // held at the foot of the screen while the page scrolls (last in the page, so it pushes nothing

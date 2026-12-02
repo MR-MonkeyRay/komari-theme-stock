@@ -4,7 +4,7 @@ import { parseTime } from './format'
 import { fetchJson, isPermanent, rpc, rpcBatch } from './rpc'
 import type { Range } from './settings'
 import type { Aggregation, MetricDefinition, MetricQueryResult, NodeInfo, NodeStatus, PingTask, PingTaskStats, PublicSettings } from './types'
-import { uptimeWindowStart, type UptimeSource } from './uptime'
+import { uptimeStart, type UptimeSource } from './uptime'
 
 export const RANGE_SPEC: Record<Range, { hours: number; points: number }> = {
   '1h': { hours: 1, points: 60 },
@@ -558,11 +558,15 @@ export function useTraffic(nodes: NodeInfo[] | undefined, enabled: boolean, now:
 
 const HOUR = 3_600_000
 
+/** Points to request so server span / max_points stays under an hour despite request latency or
+ * slight clock drift. */
+export function uptimePoints(start: number, now: number) {
+  return Math.max(24, Math.ceil((now - start) / HOUR) + 1)
+}
+
 /** Sample counts of one node from `start` on, in hourly buckets when Komari still has them. */
-function queryCounts(uuid: string, start: number, signal: AbortSignal) {
-  // One point per hour or more, so the server never merges two hours into one bucket.
-  const points = Math.max(24, Math.ceil((Date.now() - start) / HOUR))
-  return rpc<MetricQueryResult>('public:queryMetrics', { metric_keys: ['cpu.usage'], entity_ids: [uuid], start: new Date(start).toISOString(), max_points: points, aggregation: 'avg' }, signal)
+function queryCounts(uuid: string, start: number, now: number, signal: AbortSignal) {
+  return rpc<MetricQueryResult>('public:queryMetrics', { metric_keys: ['cpu.usage'], entity_ids: [uuid], start: new Date(start).toISOString(), max_points: uptimePoints(start, now), aggregation: 'avg' }, signal)
 }
 
 function countBuckets(res: MetricQueryResult) {
@@ -574,31 +578,45 @@ function countBuckets(res: MetricQueryResult) {
 }
 
 /**
- * How many samples a node reported in each hour of the last 30 days (or since it was added), the
- * source of the detail page's availability strip.
- *
- * Komari answers in hourly buckets only while the start is inside the hourly rollups' retention
- * (600 hours by default); from earlier on it answers in days. Such an answer still shows where the
- * node's data starts, so the counts are asked for again from the next day on, in hours: the days
- * before that are gone and are not shown.
+ * Resolves an uptime count query, following up once when Komari falls back to daily buckets
+ * (>= 86400 s). The follow-up starts past the first daily bucket only while that stays before the
+ * answer's end; otherwise at that bucket itself. If the follow-up is not finer or has no buckets,
+ * the first answer (and its `from`) is kept. `from` never exceeds `asOf`.
  */
-export function useUptime(uuid: string | undefined, createdAt: number | null) {
+export async function resolveUptime(from: number, query: (start: number) => Promise<MetricQueryResult>, now = Date.now()): Promise<UptimeSource> {
+  const toSource = (start: number, res: MetricQueryResult): UptimeSource => {
+    const asOf = Date.parse(res.end) || now
+    return { from: Math.min(start, asOf), asOf, ...countBuckets(res) }
+  }
+  const first = toSource(from, await query(from))
+  if (first.step < 86_400 || !first.buckets.length) return first
+  const earliest = Math.min(...first.buckets.map((b) => b.time))
+  const retryFrom = Math.max(first.from, earliest + DAY < first.asOf ? earliest + DAY : earliest)
+  if (!(retryFrom < first.asOf)) return first
+  const second = toSource(retryFrom, await query(retryFrom))
+  return second.step > 0 && second.step < first.step && second.buckets.length > 0 ? second : first
+}
+
+/**
+ * How many samples a node reported in each hour of the last 30 days (bounded by node creation and
+ * `cpu.usage` retention), the source of the detail page's availability strip.
+ *
+ * `retentionDays` is `undefined` while metric definitions are still pending (query waits), `null`
+ * when unknown (falls back to creation/30d window), and `0` when no history is kept (no query).
+ */
+export function useUptime(uuid: string | undefined, createdAt: number | null, retentionDays: number | null | undefined) {
+  const enabled = !!uuid && (retentionDays === null || (typeof retentionDays === 'number' && Number.isFinite(retentionDays) && retentionDays > 0))
+  // React-query serializes undefined in a key array as null, so name pending and unknown apart.
+  const retentionKey = retentionDays === undefined ? 'pending' : retentionDays === null ? 'unknown' : retentionDays
   return useQuery<UptimeSource>({
-    queryKey: ['uptime', uuid, createdAt],
-    enabled: !!uuid,
+    queryKey: ['uptime', uuid, createdAt, retentionKey],
+    enabled,
     staleTime: 5 * 60_000,
     refetchInterval: 5 * 60_000,
-    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === uuid ? prev : undefined),
-    queryFn: async ({ signal }) => {
-      let from = Math.max(uptimeWindowStart(Date.now()), createdAt ?? -Infinity)
-      let res = await queryCounts(uuid!, from, signal)
-      let got = countBuckets(res)
-      if (got.step > 3600 && got.buckets.length) {
-        from = Math.min(...got.buckets.map((b) => b.time)) + DAY
-        res = await queryCounts(uuid!, from, signal)
-        got = countBuckets(res)
-      }
-      return { from, asOf: Date.parse(res.end) || Date.now(), ...got }
+    placeholderData: (prev, prevQuery) => (enabled && prevQuery?.queryKey[1] === uuid ? prev : undefined),
+    queryFn: ({ signal }) => {
+      const now = Date.now()
+      return resolveUptime(uptimeStart(now, createdAt, retentionDays ?? null), (start) => queryCounts(uuid!, start, now, signal), now)
     },
   })
 }
