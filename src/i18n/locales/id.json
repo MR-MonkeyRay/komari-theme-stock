@@ -20,6 +20,10 @@
     "minute": "{{m}}m",
     "ago": "{{t}} lalu",
     "agoShort": "{{t}}",
+    "ageSeconds": "{{n}}dtk",
+    "ageMinutes": "{{n}}m",
+    "ageHours": "{{n}}j",
+    "ageDays": "{{n}}h",
     "days_other": "{{count}} hari",
     "hours_other": "{{count}} jam",
     "minutes_other": "{{count}} menit"

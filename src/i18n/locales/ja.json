@@ -20,6 +20,10 @@
     "minute": "{{m}}分",
     "ago": "{{t}}前",
     "agoShort": "{{t}}前",
+    "ageSeconds": "{{n}}秒",
+    "ageMinutes": "{{n}}分",
+    "ageHours": "{{n}}時間",
+    "ageDays": "{{n}}日",
     "days_other": "{{count}} 日",
     "hours_other": "{{count}} 時間",
     "minutes_other": "{{count}} 分"
