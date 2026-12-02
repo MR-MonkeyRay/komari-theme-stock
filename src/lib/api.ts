@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
 import { parseTime } from './format'
-import { rpc, rpcBatch } from './rpc'
+import { fetchJson, isPermanent, rpc, rpcBatch } from './rpc'
 import type { Range } from './settings'
 import type { Aggregation, MetricDefinition, MetricQueryResult, NodeInfo, NodeStatus, PingTask, PingTaskStats, PublicSettings } from './types'
 import { uptimeWindowStart, type UptimeSource } from './uptime'
@@ -18,11 +18,14 @@ export const RANGE_SPEC: Record<Range, { hours: number; points: number }> = {
 export const HISTORY_KEYS = ['cpu.usage', 'memory.used', 'disk.used', 'net.out.rate', 'net.in.rate', 'load.average', 'swap.used'] as const
 export type HistoryKey = (typeof HISTORY_KEYS)[number]
 
-async function getPublic(): Promise<PublicSettings> {
-  const res = await fetch(`${import.meta.env.BASE_URL}api/public`, { credentials: 'same-origin' })
-  const json = await res.json()
-  if (json.status !== 'success') throw new Error(json.message || 'failed to load /api/public')
-  return json.data
+async function getPublic(signal?: AbortSignal): Promise<PublicSettings> {
+  const json = (await fetchJson(`${import.meta.env.BASE_URL}api/public`, { credentials: 'same-origin' }, signal)) as {
+    status?: string
+    message?: string
+    data?: PublicSettings
+  }
+  if (json?.status !== 'success') throw new Error(json?.message || 'failed to load /api/public')
+  return json.data as PublicSettings
 }
 
 /** Current viewer; Komari answers with a `Guest` placeholder when nobody is logged in. */
@@ -39,7 +42,7 @@ export function useMe() {
     // Logging in or out happens in the admin pages, often in another tab; check again whenever the
     // viewer comes back, even within staleTime, so login-only content does not linger.
     refetchOnWindowFocus: 'always',
-    retry: 1,
+    retry: (failureCount, error) => !isPermanent(error) && failureCount < 1,
   })
 }
 
@@ -136,7 +139,7 @@ export function useExpiryLeadDays(enabled: boolean) {
 }
 
 export function usePublicSettings() {
-  return useQuery({ queryKey: ['public'], queryFn: getPublic, staleTime: 60_000 })
+  return useQuery({ queryKey: ['public'], queryFn: ({ signal }) => getPublic(signal), staleTime: 60_000 })
 }
 
 export function useNodes() {

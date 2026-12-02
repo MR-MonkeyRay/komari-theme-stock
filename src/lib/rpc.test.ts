@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { RpcError, rpc, rpcBatch } from './rpc'
+import { RpcError, fetchJson, isPermanent, lastLatency, rpc, rpcBatch } from './rpc'
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -8,7 +8,34 @@ function jsonResponse(body: unknown, status = 200) {
   })
 }
 
+function abortableFetch() {
+  return vi.fn((_input: unknown, init?: RequestInit) => {
+    return new Promise<Response>((_resolve, reject) => {
+      const s = init?.signal
+      if (s?.aborted) {
+        reject(s.reason)
+        return
+      }
+      s?.addEventListener('abort', () => reject(s.reason), { once: true })
+    })
+  })
+}
+
+function stalledBodyFetch(status = 200) {
+  return vi.fn((_input: unknown, init?: RequestInit) => {
+    const s = init?.signal
+    if (s?.aborted) return Promise.reject(s.reason)
+    const body = new ReadableStream({
+      start(ctrl) {
+        s?.addEventListener('abort', () => ctrl.error(s.reason), { once: true })
+      },
+    })
+    return Promise.resolve(new Response(body, { status }))
+  })
+}
+
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
@@ -23,6 +50,33 @@ describe('rpc', () => {
     const res = await rpc<{ ok: boolean; method: string }>('public:getMe', { foo: 'bar' })
     expect(res).toEqual({ ok: true, method: 'public:getMe' })
     expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(lastLatency).toBeTypeOf('number')
+  })
+
+  it('resolves to null when the JSON-RPC result is null', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_input: unknown, init?: RequestInit) => {
+        const req = JSON.parse(String(init?.body)) as { id: number }
+        return jsonResponse({ jsonrpc: '2.0', id: req.id, result: null })
+      }),
+    )
+
+    const res = await rpc<null>('public:getPublicPingTasks')
+    expect(res).toBeNull()
+  })
+
+  it('resolves when neither result nor error is present (omitempty null result)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_input: unknown, init?: RequestInit) => {
+        const req = JSON.parse(String(init?.body)) as { id: number }
+        return jsonResponse({ jsonrpc: '2.0', id: req.id })
+      }),
+    )
+
+    const res = await rpc<unknown>('public:getPublicPingTasks')
+    expect(res).toBeUndefined()
   })
 
   it('throws RpcError with code and message on a JSON-RPC error', async () => {
@@ -39,15 +93,86 @@ describe('rpc', () => {
     expect(err).toMatchObject({ code: -32601, message: 'method not found' })
   })
 
-  it('throws RpcError with HTTP status as code on a non-2xx reply', async () => {
+  it.each([
+    ['string error', 'something failed'],
+    ['object without code', { message: 'missing code' }],
+  ])('throws -32603 on a malformed error field (%s)', async (_label, malformed) => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => new Response('Bad Gateway', { status: 502 })),
+      vi.fn(async (_input: unknown, init?: RequestInit) => {
+        const req = JSON.parse(String(init?.body)) as { id: number }
+        return jsonResponse({ jsonrpc: '2.0', id: req.id, error: malformed })
+      }),
     )
 
     const err = await rpc('public:getMe').catch((e: unknown) => e)
     expect(err).toBeInstanceOf(RpcError)
-    expect((err as RpcError).code).toBe(502)
+    expect(err).toMatchObject({ code: -32603, message: 'invalid RPC error' })
+  })
+
+  it('uses Komari REST error message on a 401 reply', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        jsonResponse({ status: 'error', message: 'Private site is enabled, please login first.' }, 401),
+      ),
+    )
+
+    const err = await rpc('public:getNodesInformation').catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(RpcError)
+    expect(err).toMatchObject({ code: 401, message: 'Private site is enabled, please login first.' })
+  })
+
+  it('throws RpcError with HTTP status as code and HTTP <status> on an HTML 502 reply', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('<html><body><h1>502 Bad Gateway</h1></body></html>', { status: 502, headers: { 'Content-Type': 'text/html' } })),
+    )
+
+    const err = await rpc('public:getMe').catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(RpcError)
+    expect(err).toMatchObject({ code: 502, message: 'HTTP 502' })
+  })
+
+  it('keeps the HTTP status on a non-2xx reply with an empty body', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(null, { status: 504 })),
+    )
+
+    const err = await rpc('public:getMe').catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(RpcError)
+    expect(err).toMatchObject({ code: 504, message: 'HTTP 504' })
+  })
+
+  it('throws on a 2xx reply containing a REST error envelope', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ status: 'error', message: 'database unavailable' }, 200)),
+    )
+
+    const err = await rpc('public:getNodesInformation').catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(RpcError)
+    expect(err).toMatchObject({ code: -32603, message: 'database unavailable' })
+  })
+
+  it('does not update lastLatency when a request fails', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_input: unknown, init?: RequestInit) => {
+        const req = JSON.parse(String(init?.body)) as { id: number }
+        return jsonResponse({ jsonrpc: '2.0', id: req.id, result: 'ok' })
+      }),
+    )
+    await rpc('public:getMe')
+    const before = lastLatency
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('Bad Gateway', { status: 502 })),
+    )
+    await rpc('public:getMe').catch(() => {})
+    expect(lastLatency).toBe(before)
   })
 })
 
@@ -88,5 +213,204 @@ describe('rpcBatch', () => {
     ]).catch((e: unknown) => e)
     expect(err).toBeInstanceOf(RpcError)
     expect(err).toMatchObject({ code: -32603, message: 'missing response' })
+  })
+
+  it('throws with the RPC error code when a batch reply is a top-level error object', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Request' } })),
+    )
+
+    const err = await rpcBatch([{ method: 'first' }]).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(RpcError)
+    expect(err).toMatchObject({ code: -32600, message: 'Invalid Request' })
+  })
+
+  it('throws -32603 when a non-array batch reply carries a malformed error', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ jsonrpc: '2.0', id: null, error: 'bad batch' })),
+    )
+
+    const err = await rpcBatch([{ method: 'first' }]).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(RpcError)
+    expect(err).toMatchObject({ code: -32603, message: 'invalid RPC error' })
+  })
+
+  it('throws -32603 when a batch item carries a malformed error', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_input: unknown, init?: RequestInit) => {
+        const reqs = JSON.parse(String(init?.body)) as { id: number }[]
+        return jsonResponse([{ jsonrpc: '2.0', id: reqs[0].id, error: { message: 'no code' } }])
+      }),
+    )
+
+    const err = await rpcBatch([{ method: 'first' }]).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(RpcError)
+    expect(err).toMatchObject({ code: -32603, message: 'invalid RPC error' })
+  })
+
+  it('throws -32603 when a batch reply is neither an array nor an error object', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ jsonrpc: '2.0', id: 1, result: 'unexpected' })),
+    )
+
+    const err = await rpcBatch([{ method: 'first' }]).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(RpcError)
+    expect(err).toMatchObject({ code: -32603 })
+    expect((err as RpcError).message).toBeTruthy()
+  })
+})
+
+describe('deadline and abort handling', () => {
+  it('rejects with timeout RpcError when the request exceeds the deadline', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('fetch', abortableFetch())
+
+    const pending = rpc('public:getMe').catch((e: unknown) => e)
+    await vi.advanceTimersByTimeAsync(20_000)
+
+    const err = await pending
+    expect(err).toBeInstanceOf(RpcError)
+    expect(err).toMatchObject({ code: -32011, message: 'request timed out' })
+  })
+
+  it('rejects with timeout RpcError when a caller signal is provided and stays active past the deadline', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('fetch', abortableFetch())
+
+    const controller = new AbortController()
+    const pending = rpc('public:getMe', {}, controller.signal).catch((e: unknown) => e)
+    await vi.advanceTimersByTimeAsync(20_000)
+
+    const err = await pending
+    expect(err).toBeInstanceOf(RpcError)
+    expect(err).toMatchObject({ code: -32011, message: 'request timed out' })
+  })
+
+  it('rejects with timeout RpcError when reading the response body exceeds the deadline', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('fetch', stalledBodyFetch())
+
+    const pending = rpc('public:getMe').catch((e: unknown) => e)
+    await vi.advanceTimersByTimeAsync(20_000)
+
+    const err = await pending
+    expect(err).toBeInstanceOf(RpcError)
+    expect(err).toMatchObject({ code: -32011, message: 'request timed out' })
+  })
+
+  it('rejects with the original AbortError on an external abort, not the timeout error', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('fetch', abortableFetch())
+
+    const controller = new AbortController()
+    const pending = rpc('public:getMe', {}, controller.signal).catch((e: unknown) => e)
+    controller.abort()
+
+    const err = await pending
+    expect(err).not.toBeInstanceOf(RpcError)
+    expect(err).toBe(controller.signal.reason)
+    expect((err as Error).name).toBe('AbortError')
+  })
+
+  it('rejects immediately with the caller reason when the caller signal is already aborted', async () => {
+    vi.stubGlobal('fetch', abortableFetch())
+
+    const controller = new AbortController()
+    const reason = new DOMException('already cancelled', 'AbortError')
+    controller.abort(reason)
+
+    const err = await rpc('public:getMe', {}, controller.signal).catch((e: unknown) => e)
+    expect(err).toBe(reason)
+  })
+
+  it('rejects with AbortError when externally aborted while reading the body', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('fetch', stalledBodyFetch())
+
+    const controller = new AbortController()
+    const pending = rpc('public:getMe', {}, controller.signal).catch((e: unknown) => e)
+    await Promise.resolve()
+    controller.abort()
+
+    const err = await pending
+    expect(err).not.toBeInstanceOf(RpcError)
+    expect(err).toBe(controller.signal.reason)
+    expect((err as Error).name).toBe('AbortError')
+  })
+
+  it('classifies as timeout when deadline fires first and caller aborts before catch runs', async () => {
+    vi.useFakeTimers()
+    const caller = new AbortController()
+    // Simulate a browser whose fetch rejects with a plain AbortError rather than signal.reason.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (_input: unknown, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener(
+              'abort',
+              () => reject(new DOMException('The operation was aborted.', 'AbortError')),
+              { once: true },
+            )
+          }),
+      ),
+    )
+
+    const pending = rpc('public:getMe', {}, caller.signal).catch((e: unknown) => e)
+    vi.advanceTimersByTime(20_000)
+    caller.abort()
+
+    const err = await pending
+    expect(err).toBeInstanceOf(RpcError)
+    expect(err).toMatchObject({ code: -32011, message: 'request timed out' })
+  })
+
+  it('classifies as caller abort when caller aborts first and deadline fires before catch runs', async () => {
+    vi.useFakeTimers()
+    const caller = new AbortController()
+    vi.stubGlobal('fetch', abortableFetch())
+
+    const pending = rpc('public:getMe', {}, caller.signal).catch((e: unknown) => e)
+    caller.abort()
+    vi.advanceTimersByTime(20_000)
+
+    const err = await pending
+    expect(err).not.toBeInstanceOf(RpcError)
+    expect(err).toBe(caller.signal.reason)
+    expect((err as Error).name).toBe('AbortError')
+  })
+
+  it('applies deadline and REST error parsing in fetchJson (shared with getPublic)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ status: 'error', message: 'site disabled' }, 403)),
+    )
+
+    const err = await fetchJson('/api/public', { credentials: 'same-origin' }).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(RpcError)
+    expect(err).toMatchObject({ code: 403, message: 'site disabled' })
+  })
+})
+
+describe('isPermanent', () => {
+  it.each([401, 403, 404, -32040, -32041, -32044, -32050, -32601, -32602])('returns true for permanent code %i', (code) => {
+    expect(isPermanent(new RpcError(code, 'err'))).toBe(true)
+  })
+
+  it.each([408, 429, 500, 502, 503, 504, -32700, -32600, -32603, -32051, -32011])('returns false for transient code %i', (code) => {
+    expect(isPermanent(new RpcError(code, 'err'))).toBe(false)
+  })
+
+  it('returns false for non-RpcError values', () => {
+    expect(isPermanent(new Error('network down'))).toBe(false)
+    expect(isPermanent(new TypeError('Failed to fetch'))).toBe(false)
+    expect(isPermanent(new DOMException('aborted', 'AbortError'))).toBe(false)
+    expect(isPermanent({ code: 401, message: 'fake' })).toBe(false)
+    expect(isPermanent(null)).toBe(false)
+    expect(isPermanent(undefined)).toBe(false)
   })
 })
