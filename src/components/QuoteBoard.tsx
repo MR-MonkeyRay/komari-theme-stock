@@ -410,7 +410,7 @@ export const QuoteBoard = memo(function QuoteBoard({ rows, view, paused, onHold,
         onFocus={(e) => e.target.matches('.qrow:focus-visible') && onHold(true)}
         onBlur={(e) => !(e.relatedTarget instanceof Element && e.relatedTarget.matches('.qrow')) && !listRef.current?.matches(':hover') && onHold(false)}
       >
-        <div className="qhead" role="row">
+        <div className="qhead" role="group" aria-label={t('sort.button')}>
           {HEAD.map((h) =>
             h.key ? (
               <Tip key={h.cls} content={h.hint ? t(h.hint) : undefined}>
@@ -418,7 +418,6 @@ export const QuoteBoard = memo(function QuoteBoard({ rows, view, paused, onHold,
                   type="button"
                   className={clsx(h.cls, 'th', sort?.key === h.key && 'is-sorted')}
                   onClick={() => cycleSort(h.key!)}
-                  aria-sort={sort?.key === h.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
                   aria-describedby={h.hint ? `${hintId}-${h.col}` : undefined}
                 >
                   <span className="th-text">{t(`board.col.${h.col}`)}</span>
@@ -435,6 +434,7 @@ export const QuoteBoard = memo(function QuoteBoard({ rows, view, paused, onHold,
                   <span className="sort-mark" aria-hidden="true">
                     {sort?.key === h.key ? (sort.dir === 'asc' ? '▲' : '▼') : '⇅'}
                   </span>
+                  {sort?.key === h.key && <span className="sr-only">{t(`sort.${sort.dir}`)}</span>}
                 </button>
               </Tip>
             ) : (
