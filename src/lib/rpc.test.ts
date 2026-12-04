@@ -93,6 +93,38 @@ describe('rpc', () => {
     expect(err).toMatchObject({ code: -32601, message: 'method not found' })
   })
 
+  it('still throws the RPC error code and message when an error reply omits jsonrpc or mismatches id', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ error: { code: -32601, message: 'method not found' } })),
+    )
+
+    const err = await rpc('unknown:method').catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(RpcError)
+    expect(err).toMatchObject({ code: -32601, message: 'method not found' })
+  })
+
+  it.each([
+    ['empty object', () => ({})],
+    ['non-RPC payload', () => ({ data: [1, 2, 3] })],
+    ['wrong id', (id: number) => ({ jsonrpc: '2.0', id: id + 1, result: 'ok' })],
+    ['missing id', () => ({ jsonrpc: '2.0', result: 'ok' })],
+    ['missing jsonrpc', (id: number) => ({ id, result: 'ok' })],
+    ['wrong jsonrpc version', (id: number) => ({ jsonrpc: '1.0', id, result: 'ok' })],
+  ])('throws -32603 on a 200 reply without a matching JSON-RPC 2.0 envelope (%s)', async (_label, makeBody) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_input: unknown, init?: RequestInit) => {
+        const req = JSON.parse(String(init?.body)) as { id: number }
+        return jsonResponse(makeBody(req.id))
+      }),
+    )
+
+    const err = await rpc('public:getNodesInformation').catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(RpcError)
+    expect(err).toMatchObject({ code: -32603, message: 'invalid RPC response' })
+  })
+
   it.each([
     ['string error', 'something failed'],
     ['object without code', { message: 'missing code' }],
@@ -249,6 +281,40 @@ describe('rpcBatch', () => {
     const err = await rpcBatch([{ method: 'first' }]).catch((e: unknown) => e)
     expect(err).toBeInstanceOf(RpcError)
     expect(err).toMatchObject({ code: -32603, message: 'invalid RPC error' })
+  })
+
+  it.each([
+    ['missing jsonrpc', (id: number) => ({ id, result: 'second' })],
+    ['wrong jsonrpc version', (id: number) => ({ jsonrpc: '1.0', id, result: 'second' })],
+  ])('throws -32603 when a batch item lacks a jsonrpc 2.0 header (%s)', async (_label, makeBadItem) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_input: unknown, init?: RequestInit) => {
+        const reqs = JSON.parse(String(init?.body)) as { id: number }[]
+        return jsonResponse([
+          { jsonrpc: '2.0', id: reqs[0].id, result: 'first' },
+          makeBadItem(reqs[1].id),
+        ])
+      }),
+    )
+
+    const err = await rpcBatch([{ method: 'first' }, { method: 'second' }]).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(RpcError)
+    expect(err).toMatchObject({ code: -32603, message: 'invalid RPC response' })
+  })
+
+  it('still throws the RPC error code and message when a batch error item omits jsonrpc', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_input: unknown, init?: RequestInit) => {
+        const reqs = JSON.parse(String(init?.body)) as { id: number }[]
+        return jsonResponse([{ id: reqs[0].id, error: { code: -32601, message: 'method not found' } }])
+      }),
+    )
+
+    const err = await rpcBatch([{ method: 'unknown:method' }]).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(RpcError)
+    expect(err).toMatchObject({ code: -32601, message: 'method not found' })
   })
 
   it('throws -32603 when a batch reply is neither an array nor an error object', async () => {

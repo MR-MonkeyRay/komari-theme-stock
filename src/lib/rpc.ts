@@ -128,15 +128,18 @@ async function post(body: unknown, signal?: AbortSignal) {
   return json
 }
 
-function unwrap<T>(res: unknown): T {
+function unwrap<T>(res: unknown, expectedId: number): T {
   if (!isRecord(res)) throw new RpcError(-32603, 'invalid RPC response')
   const err = rpcErrorOf(res)
   if (err) throw err
+  // Require a matching 2.0 envelope so arbitrary 2xx JSON (e.g. proxy `{}`) cannot resolve as an empty result.
+  if (res.jsonrpc !== '2.0' || res.id !== expectedId) throw new RpcError(-32603, 'invalid RPC response')
   return res.result as T
 }
 
 export async function rpc<T>(method: string, params: Record<string, unknown> = {}, signal?: AbortSignal): Promise<T> {
-  return unwrap(await post({ jsonrpc: '2.0', method, params, id: nextId++ }, signal))
+  const id = nextId++
+  return unwrap(await post({ jsonrpc: '2.0', method, params, id }, signal), id)
 }
 
 /** Sends several calls in one HTTP request; results keep the call order. */
@@ -156,8 +159,9 @@ export async function rpcBatch<T extends unknown[]>(
     if (isRecord(r) && typeof r.id === 'number') byId.set(r.id, r)
   }
   return calls.map((_, i) => {
-    const item = byId.get(base + i)
+    const id = base + i
+    const item = byId.get(id)
     if (!item) throw new RpcError(-32603, 'missing response')
-    return unwrap(item)
+    return unwrap(item, id)
   }) as T
 }
