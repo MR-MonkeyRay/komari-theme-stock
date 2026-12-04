@@ -2,7 +2,7 @@ import * as Dialog from '@radix-ui/react-dialog'
 import clsx from 'clsx'
 import { ChevronLeft, ChevronRight, LocateFixed, X } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useMatch, useNavigate } from 'react-router'
 import { fitRange, RANGE_SPEC, useAvailableRanges, useClientOps, useConnHistory, useExpiryLeadDays, useHistory, useIsAdmin, useOfflineNotices, type NodeTraffic, type TrafficSum } from '../../lib/api'
@@ -10,7 +10,7 @@ import { buildCandles, buildVolume, inferEvents, isCandle, rangeStats } from '..
 import { ago, clock, finite, pct, ratio, signed, utcOffset } from '../../lib/format'
 import { isPlainShortcut } from '../../lib/keys'
 import { useIsPhone } from '../../lib/media'
-import type { Row } from '../../lib/model'
+import { useNow, type Row } from '../../lib/model'
 import { usePrefs, type ChartStyle, type Range, type ThemeSettings } from '../../lib/settings'
 import { HOT } from '../../lib/thresholds'
 import { Flag, Segmented, Tick, Tip } from '../primitives'
@@ -51,6 +51,12 @@ function RangeNote({ stats }: { stats: ReturnType<typeof rangeStats> }) {
       {t('chart.avg')} <b>{fmtGiB(stats.avg)}</b> {t('chart.high')} <b>{fmtGiB(stats.high)}</b>
     </span>
   )
+}
+
+/** "x s ago" on the shared 1 s clock, so only this figure re-renders every second, not the drawer. */
+function LastSeenAgo({ t }: { t: number | null }) {
+  const now = useNow(1000)
+  return <b className="num">{ago(t, now)}</b>
 }
 
 function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, onPing, sub, onSub, onStep }: { r: Row; rows: Row[]; settings: ThemeSettings; traffic: { month?: TrafficSum; total?: TrafficSum }; now: number; picked: Range; onRange: (r: Range) => void; ping: PingPick | null; onPing: (p: PingPick | null) => void; sub: SubPane; onSub: (s: SubPane) => void; onStep: (d: number) => void }) {
@@ -119,9 +125,10 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
     shareRange('uptime', { from: d.from / 1000, to: d.to / 1000, key: dataKey })
   }
   const showDay = (from: number, to: number, pin: number | null) => {
+    const at = Date.now()
     const hours = (k: Range) => RANGE_SPEC[k].hours
-    const fits = available.ranges.find((k) => now - hours(k) * 3_600_000 <= from) ?? available.ranges[available.ranges.length - 1] ?? range
-    const day = { uuid, from, to: Math.min(to, now), pin, range: hours(range) >= hours(fits) ? range : fits }
+    const fits = available.ranges.find((k) => at - hours(k) * 3_600_000 <= from) ?? available.ranges[available.ranges.length - 1] ?? range
+    const day = { uuid, from, to: Math.min(to, at), pin, range: hours(range) >= hours(fits) ? range : fits }
     if (day.range === range && h?.range === range) {
       pendingDay.current = null
       applyDay(day)
@@ -283,7 +290,7 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
           {book}
           <div className="qb-tools">
             <span className="qb-seen">
-              <span>{t('common.lastSeen')} <b className="num">{ago(r.lastSeen, now)}</b></span>
+              <span>{t('common.lastSeen')} <LastSeenAgo t={r.lastSeen} /></span>
               <small className="num">{r.lastSeen ? `${clock(r.lastSeen)} ${utcOffset(r.lastSeen)}` : '—'}</small>
             </span>
             {nav}
@@ -406,7 +413,7 @@ export interface DetailLoadError {
   onRetry: () => void
 }
 
-export function NodeDetail({ rows, order, settings, traffic, now, ready, loadError }: { rows: Row[]; order: Row[]; settings: ThemeSettings; traffic: NodeTraffic | undefined; now: number; ready: boolean; loadError: DetailLoadError | null }) {
+export const NodeDetail = memo(function NodeDetail({ rows, order, settings, traffic, now, ready, loadError }: { rows: Row[]; order: Row[]; settings: ThemeSettings; traffic: NodeTraffic | undefined; now: number; ready: boolean; loadError: DetailLoadError | null }) {
   const { t } = useTranslation()
   const match = useMatch('/instance/:uuid')
   const navigate = useNavigate()
@@ -550,4 +557,4 @@ export function NodeDetail({ rows, order, settings, traffic, now, ready, loadErr
       </AnimatePresence>
     </Dialog.Root>
   )
-}
+})

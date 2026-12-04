@@ -179,7 +179,7 @@ export default function App() {
         </p>
       </main>
       <StatusBar conn={conn} retrying={retrying} onRetry={retry} items={news} now={now} covered={detailOpen} statusKnown={statusKnown} />
-      <NodeDetail rows={rows} order={view.order} settings={settings} traffic={traffic} now={now} ready={detailReady} loadError={detailError} />
+      <NodeDetail rows={rows} order={view.order} settings={settings} traffic={traffic} now={minute} ready={detailReady} loadError={detailError} />
     </>
   )
 }
