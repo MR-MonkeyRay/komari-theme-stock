@@ -281,7 +281,8 @@
     "connFailed": "Gagal memuat jumlah koneksi",
     "noTraffic": "Tidak ada sampel trafik",
     "swap": "Swap",
-    "offline": "Offline · data lampau"
+    "offline": "Offline · data lampau",
+    "readingSep": ", "
   },
   "ping": {
     "title": "Latensi",

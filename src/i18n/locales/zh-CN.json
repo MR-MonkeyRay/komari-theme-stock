@@ -281,7 +281,8 @@
     "connFailed": "连接数获取失败",
     "noTraffic": "无流量样本",
     "swap": "交换",
-    "offline": "离线 · 历史快照"
+    "offline": "离线 · 历史快照",
+    "readingSep": "，"
   },
   "ping": {
     "title": "网络延迟",

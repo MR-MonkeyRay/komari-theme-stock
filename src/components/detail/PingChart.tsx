@@ -25,6 +25,7 @@ import i18next from '../../i18n'
 import { cssVar, usePaletteVersion } from '../../lib/appearance'
 import { isPhone, useIsPhone } from '../../lib/media'
 import { lossText, type PingLineData } from '../../lib/ping'
+import { pingBucketText } from './chartAnnounce'
 import { asTs, baseChartOptions, breakAtGaps, chartPalette, chartPhoneOptions, HIDE_LINE, isolatedMarkers, localLabel, revealTime } from './chartBase'
 import { bucketAt, releaseTime, shareRange, sharedRangeFor, shareTime, stepTime, togglePin, useChartSync, userGesture, type SharedRange } from './chartSync'
 import { crosshairLabel } from './chartTime'
@@ -188,11 +189,13 @@ export default function PingChart({ lines, interval, selected, loading, stale, o
   const phone = useIsPhone()
   const appliedPhone = useRef(phone)
   const [cursor, setCursor] = useState<number | null>(null)
+  const [announcement, setAnnouncement] = useState('')
   // New data (another range or node): ←/→ starts again from the latest bucket.
   const [cursorData, setCursorData] = useState(rangeKey)
   if (cursorData !== rangeKey) {
     setCursorData(rangeKey)
     setCursor(null)
+    setAnnouncement('')
   }
   const report = useRef(onHover)
   useEffect(() => {
@@ -419,9 +422,11 @@ export default function PingChart({ lines, interval, selected, loading, stale, o
     report.current?.(times[i])
     shareTime(id, times[i])
     crosshairAt(chart.current, series.current, loss.current, lines, selected, i)
+    setAnnouncement(pingBucketText(crosshairLabel(times[i] as Time), lines, selected, i, t))
   }
   const onBlur = () => {
     setCursor(null)
+    setAnnouncement('')
     report.current?.(null)
     chart.current?.clearCrosshairPosition()
     releaseTime(id)
@@ -439,7 +444,7 @@ export default function PingChart({ lines, interval, selected, loading, stale, o
         className="kline-canvas"
         tabIndex={0}
         role="img"
-        aria-label={t('ping.chartLabel', { names: one ? one.name : new Intl.ListFormat(i18n.language, { type: 'unit' }).format(lines.map((l) => l.name)) })}
+        aria-label={t('ping.chartLabel', { names: one ? one.name : new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(lines.map((l) => l.name)) })}
         onKeyDown={onKey}
         onBlur={onBlur}
         // Capture: these must be known before the chart handles the same event.
@@ -457,6 +462,9 @@ export default function PingChart({ lines, interval, selected, loading, stale, o
       />
       {loading && !hasData && <div className="kline-skeleton skeleton" aria-hidden="true" />}
       {offline && <span className="kline-watermark">{t('chart.offline')}</span>}
+      <span className="sr-only" aria-live="polite" aria-atomic="true">
+        {announcement}
+      </span>
     </div>
   )
 }

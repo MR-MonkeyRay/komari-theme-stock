@@ -295,7 +295,8 @@
     "connFailed": "Falha ao carregar contagem de conexões",
     "noTraffic": "Sem amostras de tráfego",
     "swap": "Swap",
-    "offline": "Offline · dados históricos"
+    "offline": "Offline · dados históricos",
+    "readingSep": ", "
   },
   "ping": {
     "title": "Latência",

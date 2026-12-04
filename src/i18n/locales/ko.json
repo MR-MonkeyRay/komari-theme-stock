@@ -281,7 +281,8 @@
     "connFailed": "연결 수를 가져오지 못했습니다",
     "noTraffic": "트래픽 샘플 없음",
     "swap": "스왑",
-    "offline": "오프라인 · 과거 스냅샷"
+    "offline": "오프라인 · 과거 스냅샷",
+    "readingSep": ", "
   },
   "ping": {
     "title": "네트워크 지연",

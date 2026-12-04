@@ -295,7 +295,8 @@
     "connFailed": "Couldn't load connection counts",
     "noTraffic": "No traffic samples",
     "swap": "Swap",
-    "offline": "Offline · past data"
+    "offline": "Offline · past data",
+    "readingSep": ", "
   },
   "ping": {
     "title": "Latency",

@@ -295,7 +295,8 @@
     "connFailed": "Impossible de charger le nombre de connexions",
     "noTraffic": "Aucun échantillon de trafic",
     "swap": "Swap",
-    "offline": "Hors ligne · données passées"
+    "offline": "Hors ligne · données passées",
+    "readingSep": ", "
   },
   "ping": {
     "title": "Latence",

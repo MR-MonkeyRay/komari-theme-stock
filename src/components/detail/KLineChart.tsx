@@ -9,6 +9,7 @@ import { isCandle, movingAverage, volumeBars, type Candle, type Slot, type Volum
 import { size } from '../../lib/format'
 import { isPhone, useIsPhone } from '../../lib/media'
 import type { ChartStyle } from '../../lib/settings'
+import { klineBucketText } from './chartAnnounce'
 import { asTs, baseChartOptions, breakAtGaps, chartPalette, chartPhoneOptions, HIDE_AREA, HIDE_LINE, isolatedMarkers, localLabel, onGrid, revealTime } from './chartBase'
 import { bucketAt, releaseTime, shareRange, sharedRangeFor, shareTime, stepTime, togglePin, useChartSync, userGesture, type SharedRange } from './chartSync'
 import { crosshairLabel } from './chartTime'
@@ -134,11 +135,13 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
   const [hover, setHover] = useState<Hover | null>(null)
   const [pinned, setPinned] = useState<Hover | null>(null)
   const [cursor, setCursor] = useState<number | null>(null)
+  const [announcement, setAnnouncement] = useState('')
   // New data (another range or node): ←/→ starts again from the latest bucket.
   const [cursorData, setCursorData] = useState(rangeKey)
   if (cursorData !== rangeKey) {
     setCursorData(rangeKey)
     setCursor(null)
+    setAnnouncement('')
   }
   const fmt = useRef(format)
   useEffect(() => {
@@ -588,10 +591,12 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
     // Moving the crosshair from code fires no crosshair event: update the legend here.
     setHover({ time: c.time, candle: c })
     shareTime(id, c.time)
+    setAnnouncement(klineBucketText(crosshairLabel(c.time as Time), c, line, format, t))
   }
   const onBlur = () => {
     setCursor(null)
     setHover(null)
+    setAnnouncement('')
     chart.current?.clearCrosshairPosition()
     releaseTime(id)
   }
@@ -756,6 +761,9 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
       )}
       {loading && !candles.length && <div className="kline-skeleton skeleton" aria-hidden="true" />}
       {offline && <span className="kline-watermark">{t('chart.offline')}</span>}
+      <span className="sr-only" aria-live="polite" aria-atomic="true">
+        {announcement}
+      </span>
     </div>
   )
 }

@@ -295,7 +295,8 @@
     "connFailed": "No se pudo cargar el recuento de conexiones",
     "noTraffic": "Sin muestras de tráfico",
     "swap": "Swap",
-    "offline": "Sin conexión · datos históricos"
+    "offline": "Sin conexión · datos históricos",
+    "readingSep": ", "
   },
   "ping": {
     "title": "Latencia",

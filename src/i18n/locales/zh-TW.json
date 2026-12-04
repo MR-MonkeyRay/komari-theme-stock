@@ -281,7 +281,8 @@
     "connFailed": "連線數取得失敗",
     "noTraffic": "無流量樣本",
     "swap": "置換",
-    "offline": "離線 · 歷史快照"
+    "offline": "離線 · 歷史快照",
+    "readingSep": "，"
   },
   "ping": {
     "title": "網路延遲",
