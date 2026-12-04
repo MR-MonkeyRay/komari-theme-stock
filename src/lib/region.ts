@@ -23,8 +23,6 @@ export interface RegionInfo {
   code: string | null
   continent: ContinentCode
   name: string
-  lat: number | null
-  lng: number | null
 }
 
 const regionNames = new Map<string, Intl.DisplayNames>()
@@ -39,9 +37,9 @@ function countryName(code: string, lang: string) {
 /** `lang`: the language of the name. */
 export function regionInfo(region: string | undefined, lang: string): RegionInfo {
   const code = regionCode(region)
-  const row = code ? countries[code] : undefined
-  if (!code || !row) return { code, continent: 'OT', name: region?.trim() || continentName('OT'), lat: null, lng: null }
-  return { code, continent: row[0] as ContinentCode, name: countryName(code, lang), lat: row[1], lng: row[2] }
+  const continent = code ? countries[code] : undefined
+  if (!code || !continent) return { code, continent: 'OT', name: region?.trim() || continentName('OT') }
+  return { code, continent: continent as ContinentCode, name: countryName(code, lang) }
 }
 
 export function continentName(code: string) {

@@ -77,7 +77,7 @@ export function LocationPanel({ r }: { r: Row }) {
         )}
       </div>
       <LazyBox kind="map">
-        <WorldMap lat={r.region.lat} lng={r.region.lng} online={r.online} />
+        <WorldMap code={r.region.code} online={r.online} />
       </LazyBox>
     </section>
   )
