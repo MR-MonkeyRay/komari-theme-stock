@@ -12,7 +12,7 @@ import { IndexStrip, StatusBar, TopBar } from './components/Chrome'
 import { bulletins, summarize } from './lib/market'
 import { boardView, useBoardQuery, useHeldOrder, type Quick } from './lib/board'
 import { QuoteBoard, type BoardExtras } from './components/QuoteBoard'
-import { NodeDetail } from './components/detail/NodeDetail'
+import { NodeDetail, type DetailLoadError } from './components/detail/NodeDetail'
 
 export default function App() {
   const { t, i18n } = useTranslation()
@@ -126,6 +126,28 @@ export default function App() {
   const loadError = nodes.isError ? nodes : statusFailed ? status : null
   const loadErrorMsg = nodes.isError ? (nodes.error as Error)?.message : status.error?.message || status.failureReason?.message
 
+  const denied = nodesDenied || isAuthDenied(nodes.error)
+  const detailReady = (nodeList !== undefined && statusKnown) || denied
+  // Same errorUpdateCount guard as statusFailed above so retries keep the drawer out of "loading".
+  const nodesFailed = nodeList === undefined && !denied && nodes.errorUpdateCount > 0
+  const statusDetailFailed = statusFailed && !isAuthDenied(status.error)
+  const refetchNodes = nodes.refetch
+  const retryDetail = useCallback(() => {
+    if (nodesFailed) void refetchNodes()
+    if (statusDetailFailed) void refetchStatus()
+  }, [nodesFailed, statusDetailFailed, refetchNodes, refetchStatus])
+  const detailError: DetailLoadError | null = useMemo(
+    () =>
+      !detailReady && (nodesFailed || statusDetailFailed)
+        ? {
+            message: (nodesFailed ? (nodes.error ?? nodes.failureReason) : (status.error ?? status.failureReason))?.message ?? '',
+            retrying: (nodesFailed && nodes.isFetching) || (statusDetailFailed && status.isFetching),
+            onRetry: retryDetail,
+          }
+        : null,
+    [detailReady, nodesFailed, statusDetailFailed, nodes.error, nodes.failureReason, status.error, status.failureReason, nodes.isFetching, status.isFetching, retryDetail],
+  )
+
   return (
     <>
       <TopBar siteName={siteName} conn={conn} retrying={retrying} updatedAt={status.dataUpdatedAt} onRetry={retry} refreshSeconds={settings.refreshSeconds} me={admin ? me.data : undefined} mePending={me.isPending} appearance={appearance} onAppearance={setAppearance} />
@@ -157,7 +179,7 @@ export default function App() {
         </p>
       </main>
       <StatusBar conn={conn} retrying={retrying} onRetry={retry} items={news} now={now} covered={detailOpen} statusKnown={statusKnown} />
-      <NodeDetail rows={rows} order={view.order} settings={settings} traffic={traffic} now={now} ready={(nodeList !== undefined && statusKnown) || nodesDenied || isAuthDenied(nodes.error)} />
+      <NodeDetail rows={rows} order={view.order} settings={settings} traffic={traffic} now={now} ready={detailReady} loadError={detailError} />
     </>
   )
 }

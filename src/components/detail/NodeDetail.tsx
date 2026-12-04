@@ -400,7 +400,13 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
   )
 }
 
-export function NodeDetail({ rows, order, settings, traffic, now, ready }: { rows: Row[]; order: Row[]; settings: ThemeSettings; traffic: NodeTraffic | undefined; now: number; ready: boolean }) {
+export interface DetailLoadError {
+  message: string
+  retrying: boolean
+  onRetry: () => void
+}
+
+export function NodeDetail({ rows, order, settings, traffic, now, ready, loadError }: { rows: Row[]; order: Row[]; settings: ThemeSettings; traffic: NodeTraffic | undefined; now: number; ready: boolean; loadError: DetailLoadError | null }) {
   const { t } = useTranslation()
   const match = useMatch('/instance/:uuid')
   const navigate = useNavigate()
@@ -471,6 +477,8 @@ export function NodeDetail({ rows, order, settings, traffic, now, ready }: { row
     return () => window.removeEventListener('keydown', onKey)
   }, [open, step])
 
+  const failed = !ready ? loadError : null
+
   return (
     <Dialog.Root open={open} onOpenChange={(o) => !o && close()}>
       <AnimatePresence>
@@ -519,12 +527,20 @@ export function NodeDetail({ rows, order, settings, traffic, now, ready }: { row
                   </div>
                 ) : (
                   <div className="detail-missing">
-                    <Dialog.Title>{ready ? t('detail.missing') : t('common.loading')}</Dialog.Title>
-                    <Dialog.Close asChild>
-                      <button type="button" className="close-btn">
-                        {t('detail.back')} <X size={14} />
-                      </button>
-                    </Dialog.Close>
+                    <Dialog.Title>{failed ? t('app.loadFailed') : ready ? t('detail.missing') : t('common.loading')}</Dialog.Title>
+                    {failed?.message && <p className="dim">{failed.message}</p>}
+                    <div className="detail-missing-actions">
+                      {failed && (
+                        <button type="button" className="tool-btn" onClick={failed.onRetry} disabled={failed.retrying}>
+                          {failed.retrying ? t('common.retrying') : t('common.retry')}
+                        </button>
+                      )}
+                      <Dialog.Close asChild>
+                        <button type="button" className="close-btn">
+                          {t('detail.back')} <X size={14} />
+                        </button>
+                      </Dialog.Close>
+                    </div>
                   </div>
                 )}
               </motion.div>

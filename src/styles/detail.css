@@ -40,10 +40,21 @@
   gap: 16px;
   padding: 80px 24px;
   color: var(--text-2);
+  text-align: center;
 }
 .detail-missing h2 {
   margin: 0;
   font-size: 16px;
+}
+.detail-missing p {
+  margin: 0;
+}
+.detail-missing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
 }
 
 /* ---------- quote banner ---------- */
@@ -1759,6 +1770,13 @@
     width: auto;
     height: 30px;
     padding: 0 12px;
+    background: var(--bg-inset);
+    border-color: var(--line-strong);
+  }
+  .detail-missing .tool-btn {
+    width: auto;
+    height: 28px;
+    padding: 0 10px;
     background: var(--bg-inset);
     border-color: var(--line-strong);
   }
