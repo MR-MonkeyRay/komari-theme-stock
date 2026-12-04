@@ -53,7 +53,10 @@ export default function App() {
   // nodes until its next refresh.
   const hiddenCount = useMemo(() => (admin ? (nodeList ?? []).filter((n) => n.hidden).length : 0), [nodeList, admin])
   const shownNodes = useMemo(() => (admin && showHidden ? nodeList : nodeList?.filter((n) => !n.hidden)), [nodeList, admin, showHidden])
-  const rows = useMemo(() => buildRows(shownNodes, status.data, lang), [shownNodes, status.data, lang])
+  // Wait for the first live status before building rows so nodes never flash as all offline before
+  // it arrives. A later refetch failure keeps the last data, so this stays true.
+  const statusKnown = status.data !== undefined
+  const rows = useMemo(() => (statusKnown ? buildRows(shownNodes, status.data, lang) : []), [statusKnown, shownNodes, status.data, lang])
   // If the node list beats getMe on an admin's first load and already carries hidden nodes, wait
   // for getMe so sparklines and traffic fire once with the full list instead of twice.
   const waitMe = me.isPending && !!nodeList?.some((n) => n.hidden)
@@ -115,19 +118,26 @@ export default function App() {
   const siteName = pub.data?.sitename || 'Komari'
   const base = import.meta.env.BASE_URL
   const loginHref = `${base}admin/login?redirect=${encodeURIComponent(base)}`
+  // On a query with no data, react-query v5 resets `status` to pending during each retry; keying
+  // off `errorUpdateCount` keeps the error panel steady instead of flapping back to skeletons on
+  // every automatic retry of `useLatestStatus`.
+  const statusFailed = !statusKnown && status.errorUpdateCount > 0
+  const loading = nodes.isLoading || (!statusKnown && !statusFailed)
+  const loadError = nodes.isError ? nodes : statusFailed ? status : null
+  const loadErrorMsg = nodes.isError ? (nodes.error as Error)?.message : status.error?.message || status.failureReason?.message
 
   return (
     <>
       <TopBar siteName={siteName} conn={conn} retrying={retrying} updatedAt={status.dataUpdatedAt} onRetry={retry} refreshSeconds={settings.refreshSeconds} me={admin ? me.data : undefined} mePending={me.isPending} appearance={appearance} onAppearance={setAppearance} />
-      <IndexStrip m={market} loading={nodes.isLoading} quick={query.quick} onQuick={onQuick} />
+      <IndexStrip m={market} loading={loading} quick={query.quick} onQuick={onQuick} />
       <main className="page">
-        {nodes.isError ? (
+        {loadError ? (
           <section className="panel error-panel">
             <h1>{t('app.loadFailed')}</h1>
-            <p className="dim">{(nodes.error as Error)?.message || t('app.loadFailedHint')}</p>
+            <p className="dim">{loadErrorMsg || t('app.loadFailedHint')}</p>
             <div className="error-actions">
-              <button type="button" className="tool-btn" onClick={() => void nodes.refetch()} disabled={nodes.isFetching}>
-                {nodes.isFetching ? t('common.retrying') : t('common.retry')}
+              <button type="button" className="tool-btn" onClick={() => void loadError.refetch()} disabled={loadError.isFetching}>
+                {loadError.isFetching ? t('common.retrying') : t('common.retry')}
               </button>
               {pub.data?.private_site && !admin && (
                 <a className="tool-btn is-primary" href={loginHref}>
@@ -137,7 +147,7 @@ export default function App() {
             </div>
           </section>
         ) : (
-          <QuoteBoard rows={boardRows} view={shownView} paused={holdBoard} onHold={setHoldOrder} hiddenCount={hiddenCount} showHidden={showHidden} onToggleHidden={toggleHidden} settings={settings} x={extras} loading={nodes.isLoading} searchRef={searchRef} />
+          <QuoteBoard rows={boardRows} view={shownView} paused={holdBoard} onHold={setHoldOrder} hiddenCount={hiddenCount} showHidden={showHidden} onToggleHidden={toggleHidden} settings={settings} x={extras} loading={loading} searchRef={searchRef} />
         )}
         {/* Phones have no room in the status bar for the credit Komari requires. */}
         <p className="page-credit">
@@ -146,8 +156,8 @@ export default function App() {
           </a>
         </p>
       </main>
-      <StatusBar conn={conn} retrying={retrying} onRetry={retry} items={news} now={now} covered={detailOpen} />
-      <NodeDetail rows={rows} order={view.order} settings={settings} traffic={traffic} now={now} ready={nodeList !== undefined || nodesDenied || isAuthDenied(nodes.error)} />
+      <StatusBar conn={conn} retrying={retrying} onRetry={retry} items={news} now={now} covered={detailOpen} statusKnown={statusKnown} />
+      <NodeDetail rows={rows} order={view.order} settings={settings} traffic={traffic} now={now} ready={(nodeList !== undefined && statusKnown) || nodesDenied || isAuthDenied(nodes.error)} />
     </>
   )
 }
