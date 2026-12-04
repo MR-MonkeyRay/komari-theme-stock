@@ -4,6 +4,8 @@ import { monthDay } from '../../lib/format'
 import { isPhone } from '../../lib/media'
 import { crosshairLabel } from './chartTime'
 
+export { DOT_MARKER_SIZE, isolatedMarkers, isolatedPoints } from './chartDots'
+
 // Shared by the detail charts (K line and ping) so they read and behave as one set.
 
 const two = (n: number) => String(n).padStart(2, '0')

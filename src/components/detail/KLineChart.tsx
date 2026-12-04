@@ -9,7 +9,7 @@ import { isCandle, movingAverage, volumeBars, type Candle, type Slot, type Volum
 import { size } from '../../lib/format'
 import { isPhone, useIsPhone } from '../../lib/media'
 import type { ChartStyle } from '../../lib/settings'
-import { asTs, baseChartOptions, breakAtGaps, chartPalette, chartPhoneOptions, HIDE_AREA, HIDE_LINE, localLabel, onGrid, revealTime } from './chartBase'
+import { asTs, baseChartOptions, breakAtGaps, chartPalette, chartPhoneOptions, HIDE_AREA, HIDE_LINE, isolatedMarkers, localLabel, onGrid, revealTime } from './chartBase'
 import { bucketAt, releaseTime, shareRange, sharedRangeFor, shareTime, stepTime, togglePin, useChartSync, userGesture, type SharedRange } from './chartSync'
 import { crosshairLabel } from './chartTime'
 import { PinMark } from './pinLine'
@@ -114,7 +114,13 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
   const levelLines = useRef<[ISeriesApi<'Candlestick'> | ISeriesApi<'Area'>, IPriceLine][]>([])
   const levelAt = useRef<number | null>(null)
   const overlayMax = useRef(1)
-  const markers = useRef<{ candle: ISeriesMarkersPluginApi<Time>; area: ISeriesMarkersPluginApi<Time> } | null>(null)
+  const markers = useRef<{
+    candle: ISeriesMarkersPluginApi<Time>
+    area: ISeriesMarkersPluginApi<Time>
+    tcp?: ISeriesMarkersPluginApi<Time>
+    udp?: ISeriesMarkersPluginApi<Time>
+    overlay?: ISeriesMarkersPluginApi<Time>
+  } | null>(null)
   // The pinned time: drawn on every pane and the time axis, read by the legend when nothing is hovered.
   const pinMarks = useRef<PinMark[]>([])
   const showPin = useRef<(t: number | null, reveal?: boolean) => void>(() => {})
@@ -140,6 +146,13 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
   }, [format])
 
   const candles = useMemo(() => slots.filter(isCandle), [slots])
+  const areaPoints = useMemo(() => slots.map((x) => (isCandle(x) ? { time: asTs(x.time), value: x.avg } : { time: asTs(x.time) })), [slots])
+  const connPoints = useMemo(() => {
+    if (!volume) return null
+    const grid = slots.map((x) => x.time)
+    const build = (k: 'tcp' | 'udp') => onGrid(grid, new Map((conn ?? []).map((c) => [c.time, c[k]])))
+    return { tcp: build('tcp'), udp: build('udp') }
+  }, [volume, conn, slots])
   const line = look === 'line'
   const bars = useMemo(() => (volume ? volumeBars(volume, candles, line) : []), [volume, candles, line])
   // The crosshair reports a time; the legend reads that bucket from here, in either view.
@@ -230,7 +243,13 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
     chart.current = c
     series.current = s
 
-    markers.current = { candle: createSeriesMarkers(candle, []), area: createSeriesMarkers(area, []) }
+    markers.current = {
+      candle: createSeriesMarkers(candle, []),
+      area: createSeriesMarkers(area, []),
+      tcp: s.tcp && createSeriesMarkers(s.tcp, [], { autoScale: false }),
+      udp: s.udp && createSeriesMarkers(s.udp, [], { autoScale: false }),
+      overlay: s.overlay && createSeriesMarkers(s.overlay, [], { autoScale: false }),
+    }
 
     // The pin: a line down each pane (whichever series it shows) and the time on the axis.
     const pins = [new PinMark('line', true), new PinMark('label')]
@@ -320,6 +339,7 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
       c.timeScale().unsubscribeVisibleTimeRangeChange(onWindow)
       c.unsubscribeClick(onClick)
       c.unsubscribeCrosshairMove(onMove)
+      for (const m of Object.values(markers.current ?? {})) m?.detach()
       markers.current = null
       levelLines.current = []
       pinMarks.current = []
@@ -390,25 +410,6 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
     s.ma5?.applyOptions({ visible: !line && !phone })
   }, [line, phone])
 
-  // Event marks on the visible series: ▲ over a rise, ▼ under a fall, a dot over a memory high.
-  useEffect(() => {
-    const m = markers.current
-    if (!m) return
-    const known = new Set(candles.map((c) => c.time))
-    const list: SeriesMarker<Time>[] = (marks ?? [])
-      .filter((e) => known.has(e.time))
-      .sort((a, b) => a.time - b.time)
-      .map((e) =>
-        e.kind === 'rise'
-          ? { time: asTs(e.time), position: 'aboveBar', shape: 'arrowUp', color: cssVar('--alert'), size: 0.7 }
-          : e.kind === 'fall'
-            ? { time: asTs(e.time), position: 'belowBar', shape: 'arrowDown', color: cssVar('--online'), size: 0.7 }
-            : { time: asTs(e.time), position: 'aboveBar', shape: 'circle', color: cssVar('--warn'), size: 0.6 },
-      )
-    m.candle.setMarkers(line ? [] : list)
-    m.area.setMarkers(line ? list : [])
-  }, [marks, candles, line, palette])
-
   // Sub-pane view.
   useEffect(() => {
     const s = series.current
@@ -423,13 +424,19 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
 
   useEffect(() => {
     const s = series.current
-    if (!s?.tcp || !s.udp) return
+    if (!s?.tcp || !s.udp || !connPoints) return
     // On the candles' bucket grid: the connection history skips buckets without samples.
-    const grid = slots.map((x) => x.time)
-    const line = (k: 'tcp' | 'udp') => breakAtGaps(onGrid(grid, new Map((conn ?? []).map((c) => [c.time, c[k]]))), HIDE_LINE)
-    s.tcp.setData(line('tcp'))
-    s.udp.setData(line('udp'))
-  }, [conn, slots])
+    s.tcp.setData(breakAtGaps(connPoints.tcp, HIDE_LINE))
+    s.udp.setData(breakAtGaps(connPoints.udp, HIDE_LINE))
+  }, [connPoints])
+
+  useEffect(() => {
+    const m = markers.current
+    if (!m?.tcp || !m.udp || !connPoints) return
+    const show = sub !== 'vol'
+    m.tcp.setMarkers(show ? isolatedMarkers(connPoints.tcp, cssVar('--conn-tcp')) : [])
+    m.udp.setMarkers(show ? isolatedMarkers(connPoints.udp, cssVar('--conn-udp')) : [])
+  }, [connPoints, sub, palette])
 
   // The level, before the data below so the scale takes it in with them.
   const levelValue = level?.value ?? null
@@ -451,9 +458,12 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
     const s = series.current
     if (!s?.overlay) return
     overlayMax.current = overlay?.max || 1
-    s.overlay.applyOptions({ visible: !!overlay, color: overlay ? cssVar(overlay.color) : 'transparent' })
+    const color = overlay ? cssVar(overlay.color) : 'transparent'
+    s.overlay.applyOptions({ visible: !!overlay, color })
     // On the candles' bucket grid, broken where a bucket has no sample.
-    s.overlay.setData(overlay ? breakAtGaps(onGrid(slots.map((x) => x.time), overlayByTime), HIDE_LINE) : [])
+    const pts = overlay ? onGrid(slots.map((x) => x.time), overlayByTime) : []
+    s.overlay.setData(overlay ? breakAtGaps(pts, HIDE_LINE) : [])
+    markers.current?.overlay?.setMarkers(overlay ? isolatedMarkers(pts, color) : [])
   }, [overlay, overlayByTime, slots, palette])
 
   // Data.
@@ -472,7 +482,7 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
         })
       : null
     s.candle.setData(slots.map((x) => (isCandle(x) ? { time: asTs(x.time), open: x.open, high: x.high, low: x.low, close: x.close } : { time: asTs(x.time) })))
-    s.area.setData(breakAtGaps(slots.map((x) => (isCandle(x) ? { time: asTs(x.time), value: x.avg } : { time: asTs(x.time) })), HIDE_AREA))
+    s.area.setData(breakAtGaps(areaPoints, HIDE_AREA))
     if (s.ma5 && s.ma20) {
       const conv = (arr: { time: number; value?: number }[]) => breakAtGaps(arr.map((p) => (p.value === undefined ? { time: asTs(p.time) } : { time: asTs(p.time), value: p.value })), HIDE_LINE)
       s.ma5.setData(conv(movingAverage(slots, 5)))
@@ -495,7 +505,29 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
       s.volMa5.setData(breakAtGaps(onGrid(grid, new Map(bars.map((b) => [b.time, b.ma5]))), HIDE_LINE))
       s.volMa10.setData(breakAtGaps(onGrid(grid, new Map(bars.map((b) => [b.time, b.ma10]))), HIDE_LINE))
     }
-  }, [slots, candles, bars, palette, line])
+  }, [slots, candles, areaPoints, bars, palette, line])
+
+  // Event marks on the visible series (▲ rise, ▼ fall, dot over a memory high), merged with
+  // isolated-sample dots in line mode. Runs after `setData` above so markers resolve against current bars.
+  useEffect(() => {
+    const m = markers.current
+    if (!m) return
+    const known = new Set(candles.map((c) => c.time))
+    const list: SeriesMarker<Time>[] = (marks ?? [])
+      .filter((e) => known.has(e.time))
+      .sort((a, b) => a.time - b.time)
+      .map((e) =>
+        e.kind === 'rise'
+          ? { time: asTs(e.time), position: 'aboveBar', shape: 'arrowUp', color: cssVar('--alert'), size: 0.7 }
+          : e.kind === 'fall'
+            ? { time: asTs(e.time), position: 'belowBar', shape: 'arrowDown', color: cssVar('--online'), size: 0.7 }
+            : { time: asTs(e.time), position: 'aboveBar', shape: 'circle', color: cssVar('--warn'), size: 0.6 },
+      )
+    const dots = line ? isolatedMarkers(areaPoints, cssVar('--chart-line')) : []
+    const areaList = dots.length && list.length ? [...dots, ...list].sort((a, b) => (a.time as number) - (b.time as number)) : dots.length ? dots : list
+    m.candle.setMarkers(line ? [] : list)
+    m.area.setMarkers(line ? areaList : [])
+  }, [marks, candles, areaPoints, line, palette])
 
   // Keep the VOL legend at the top of its pane.
   useLayoutEffect(() => {

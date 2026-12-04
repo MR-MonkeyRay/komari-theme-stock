@@ -1,6 +1,7 @@
 import clsx from 'clsx'
 import {
   createChart,
+  createSeriesMarkers,
   customSeriesDefaultOptions,
   HistogramSeries,
   LineSeries,
@@ -11,6 +12,7 @@ import {
   type ICustomSeriesPaneRenderer,
   type ICustomSeriesPaneView,
   type ISeriesApi,
+  type ISeriesMarkersPluginApi,
   type MouseEventParams,
   type PaneRendererCustomData,
   type PriceToCoordinateConverter,
@@ -23,7 +25,7 @@ import i18next from '../../i18n'
 import { cssVar, usePaletteVersion } from '../../lib/appearance'
 import { isPhone, useIsPhone } from '../../lib/media'
 import { lossText, type PingLineData } from '../../lib/ping'
-import { asTs, baseChartOptions, breakAtGaps, chartPalette, chartPhoneOptions, HIDE_LINE, localLabel, revealTime } from './chartBase'
+import { asTs, baseChartOptions, breakAtGaps, chartPalette, chartPhoneOptions, HIDE_LINE, isolatedMarkers, localLabel, revealTime } from './chartBase'
 import { bucketAt, releaseTime, shareRange, sharedRangeFor, shareTime, stepTime, togglePin, useChartSync, userGesture, type SharedRange } from './chartSync'
 import { crosshairLabel } from './chartTime'
 import { PinMark } from './pinLine'
@@ -178,6 +180,7 @@ export default function PingChart({ lines, interval, selected, loading, stale, o
   const band = useRef<ISeriesApi<'Custom', Time, BandData | WhitespaceData<Time>> | null>(null)
   const loss = useRef<ISeriesApi<'Histogram'> | null>(null)
   const series = useRef(new Map<string, ISeriesApi<'Line'>>())
+  const markers = useRef(new Map<string, ISeriesMarkersPluginApi<Time>>())
   // The pinned time, on the pane and the time axis (the panel's legend reads it from the store).
   const pinMarks = useRef<PinMark[]>([])
   const showPin = useRef<(t: number | null, reveal?: boolean) => void>(() => {})
@@ -235,6 +238,7 @@ export default function PingChart({ lines, interval, selected, loading, stale, o
     }
     chart.current = c
     const lineMap = series.current
+    const markerMap = markers.current
     // Show a time another chart points at: the crosshair on its bucket, the readings at it.
     const followTime = (time: number | null) => {
       const { lines: ls, times: ts, interval: step, selected: sel } = latest.current
@@ -293,6 +297,8 @@ export default function PingChart({ lines, interval, selected, loading, stale, o
       c.unsubscribeCrosshairMove(onMove)
       pinMarks.current = []
       showPin.current = () => {}
+      for (const m of markerMap.values()) m.detach()
+      markerMap.clear()
       c.remove()
       chart.current = null
       band.current = null
@@ -308,12 +314,18 @@ export default function PingChart({ lines, interval, selected, loading, stale, o
     const want = new Set(ids ? ids.split(',') : [])
     for (const [id, s] of series.current) {
       if (!want.has(id)) {
+        markers.current.get(id)?.detach()
+        markers.current.delete(id)
         c.removeSeries(s)
         series.current.delete(id)
       }
     }
     for (const id of want) {
-      if (!series.current.has(id)) series.current.set(id, c.addSeries(LineSeries, { lineWidth: 2, priceLineVisible: false, lastValueVisible: false, priceFormat: axisFormat, crosshairMarkerRadius: 3 }))
+      if (!series.current.has(id)) {
+        const s = c.addSeries(LineSeries, { lineWidth: 2, priceLineVisible: false, lastValueVisible: false, priceFormat: axisFormat, crosshairMarkerRadius: 3 })
+        series.current.set(id, s)
+        markers.current.set(id, createSeriesMarkers(s, [], { autoScale: false }))
+      }
     }
   }, [ids])
 
@@ -348,8 +360,11 @@ export default function PingChart({ lines, interval, selected, loading, stale, o
       const s = series.current.get(l.id)
       if (!s) continue
       const on = selected === null || selected === l.id
-      s.applyOptions({ visible: on, color: slotColor(l.slot), lastValueVisible: on && selected !== null })
-      s.setData(breakAtGaps(l.points.map((p) => (p.avg === null ? { time: asTs(p.time) } : { time: asTs(p.time), value: p.avg })), HIDE_LINE))
+      const color = slotColor(l.slot)
+      const pts = l.points.map((p) => (p.avg === null ? { time: asTs(p.time) } : { time: asTs(p.time), value: p.avg }))
+      s.applyOptions({ visible: on, color, lastValueVisible: on && selected !== null })
+      s.setData(breakAtGaps(pts, HIDE_LINE))
+      markers.current.get(l.id)?.setMarkers(on ? isolatedMarkers(pts, color) : [])
     }
     const one = selected !== null ? lines.find((l) => l.id === selected) : undefined
     band.current.applyOptions({ visible: !!one, color: one ? slotColor(one.slot) : '#888' })
