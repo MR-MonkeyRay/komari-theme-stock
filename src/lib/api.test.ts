@@ -303,6 +303,66 @@ describe('resolveUptime', () => {
     expect(src.from).toBe(END)
     expect(src.from).toBeLessThanOrEqual(src.asOf)
   })
+
+  it('keeps the first answer and its from when the follow-up fails with a transient error', async () => {
+    const controller = new AbortController()
+    const query = vi
+      .fn<(start: number) => Promise<MetricQueryResult>>()
+      .mockResolvedValueOnce(countsResult(86_400, ['2026-11-25T00:00:00Z']))
+      .mockRejectedValueOnce(new RpcError(-32011, 'request timed out'))
+
+    const src = await resolveUptime(MONTH_AGO, query, END, controller.signal)
+
+    expect(query).toHaveBeenCalledTimes(2)
+    expect(src.from).toBe(MONTH_AGO)
+    expect(src.asOf).toBe(END)
+    expect(src.step).toBe(86_400)
+    expect(src.buckets).toEqual([{ time: Date.parse('2026-11-25T00:00:00Z'), count: 60 }])
+  })
+
+  it.each([401, 403, -32040, -32041])('rethrows auth denial %i from the follow-up instead of keeping the first answer', async (code) => {
+    const err = new RpcError(code, 'denied')
+    const query = vi
+      .fn<(start: number) => Promise<MetricQueryResult>>()
+      .mockResolvedValueOnce(countsResult(86_400, ['2026-11-25T00:00:00Z']))
+      .mockRejectedValueOnce(err)
+
+    await expect(resolveUptime(MONTH_AGO, query, END)).rejects.toBe(err)
+    expect(query).toHaveBeenCalledTimes(2)
+  })
+
+  it('rethrows when the caller signal aborts during the follow-up', async () => {
+    const controller = new AbortController()
+    let startedFollowUp!: () => void
+    const followUpStarted = new Promise<void>((resolve) => {
+      startedFollowUp = resolve
+    })
+    const query = vi
+      .fn<(start: number) => Promise<MetricQueryResult>>()
+      .mockResolvedValueOnce(countsResult(86_400, ['2026-11-25T00:00:00Z']))
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            controller.signal.addEventListener('abort', () => reject(controller.signal.reason), { once: true })
+            startedFollowUp()
+          }),
+      )
+
+    const pending = resolveUptime(MONTH_AGO, query, END, controller.signal)
+    await followUpStarted
+    controller.abort()
+
+    await expect(pending).rejects.toBe(controller.signal.reason)
+    expect(query).toHaveBeenCalledTimes(2)
+  })
+
+  it('still rejects when the first query fails', async () => {
+    const err = new RpcError(-32011, 'request timed out')
+    const query = vi.fn<(start: number) => Promise<MetricQueryResult>>().mockRejectedValueOnce(err)
+
+    await expect(resolveUptime(MONTH_AGO, query, END)).rejects.toBe(err)
+    expect(query).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('uptimePoints', () => {

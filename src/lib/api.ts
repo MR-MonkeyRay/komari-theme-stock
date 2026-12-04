@@ -690,10 +690,11 @@ function countBuckets(res: MetricQueryResult) {
 /**
  * Resolves an uptime count query, following up once when Komari falls back to daily buckets
  * (>= 86400 s). The follow-up starts past the first daily bucket only while that stays before the
- * answer's end; otherwise at that bucket itself. If the follow-up is not finer or has no buckets,
- * the first answer (and its `from`) is kept. `from` never exceeds `asOf`.
+ * answer's end; otherwise at that bucket itself. If the follow-up is not finer, has no buckets, or
+ * fails (other than caller abort or auth denial), the first answer (and its `from`) is kept.
+ * `from` never exceeds `asOf`.
  */
-export async function resolveUptime(from: number, query: (start: number) => Promise<MetricQueryResult>, now = Date.now()): Promise<UptimeSource> {
+export async function resolveUptime(from: number, query: (start: number) => Promise<MetricQueryResult>, now = Date.now(), signal?: AbortSignal): Promise<UptimeSource> {
   const toSource = (start: number, res: MetricQueryResult): UptimeSource => {
     const asOf = Date.parse(res.end) || now
     return { from: Math.min(start, asOf), asOf, ...countBuckets(res) }
@@ -703,8 +704,13 @@ export async function resolveUptime(from: number, query: (start: number) => Prom
   const earliest = Math.min(...first.buckets.map((b) => b.time))
   const retryFrom = Math.max(first.from, earliest + DAY < first.asOf ? earliest + DAY : earliest)
   if (!(retryFrom < first.asOf)) return first
-  const second = toSource(retryFrom, await query(retryFrom))
-  return second.step > 0 && second.step < first.step && second.buckets.length > 0 ? second : first
+  try {
+    const second = toSource(retryFrom, await query(retryFrom))
+    return second.step > 0 && second.step < first.step && second.buckets.length > 0 ? second : first
+  } catch (err) {
+    if (signal?.aborted || isAuthDenied(err)) throw err
+    return first
+  }
 }
 
 /**
@@ -726,7 +732,7 @@ export function useUptime(uuid: string | undefined, createdAt: number | null, re
     placeholderData: (prev, prevQuery) => (enabled && prevQuery?.queryKey[1] === uuid ? prev : undefined),
     queryFn: ({ signal }) => {
       const now = Date.now()
-      return resolveUptime(uptimeStart(now, createdAt, retentionDays ?? null), (start) => queryCounts(uuid!, start, now, signal), now)
+      return resolveUptime(uptimeStart(now, createdAt, retentionDays ?? null), (start) => queryCounts(uuid!, start, now, signal), now, signal)
     },
   })
 }
