@@ -740,6 +740,12 @@
 .kline-legend b.down {
   color: var(--down);
 }
+.lg-chg small {
+  margin-left: 1px;
+  font-size: 0.78em;
+  font-weight: 500;
+  opacity: 0.75;
+}
 .lg-time {
   color: var(--text-2);
 }

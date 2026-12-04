@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import type { ConnPoint } from '../../lib/api'
 import { cssVar, usePaletteVersion } from '../../lib/appearance'
 import { isCandle, movingAverage, volumeBars, type Candle, type Slot, type Volume } from '../../lib/candles'
-import { size } from '../../lib/format'
+import { signed, size } from '../../lib/format'
 import { isPhone, useIsPhone } from '../../lib/media'
 import type { ChartStyle } from '../../lib/settings'
 import { klineBucketText } from './chartAnnounce'
@@ -664,9 +664,9 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
             <span>
               {t('chart.close')} <b className={dir}>{format(shown.close)}</b>
             </span>
-            {shown.open > 0 && (
+            {(percent || shown.open > 0) && (
               <span className="lg-chg">
-                {t('chart.change')} <b className={dir}>{((chg / shown.open) * 100).toFixed(2)}%</b>
+                {t('chart.change')} <b className={dir}>{percent ? <>{signed(chg, 1)}<small>pp</small></> : `${((chg / shown.open) * 100).toFixed(2)}%`}</b>
               </span>
             )}
             {overlayRead}
