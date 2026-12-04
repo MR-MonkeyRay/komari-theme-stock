@@ -829,6 +829,7 @@ div.empty p {
 }
 .error-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
   margin-top: 16px;
@@ -951,7 +952,12 @@ div.empty p {
     display: inline-flex;
     width: 38px;
     height: 38px;
+    background: transparent;
     border-color: transparent;
+  }
+  .sort-btn:hover:not(.is-on, [data-state='open']) {
+    border-color: transparent;
+    background: var(--bg-hover);
   }
   /* Tabs: plain words on one line that scrolls, the chosen one underlined. */
   .tabs {

@@ -1779,13 +1779,6 @@
     background: var(--bg-inset);
     border-color: var(--line-strong);
   }
-  .detail-missing .tool-btn {
-    width: auto;
-    height: 28px;
-    padding: 0 10px;
-    background: var(--bg-inset);
-    border-color: var(--line-strong);
-  }
   .chart-tools .chart-now,
   .lg-ma,
   .lg-time,

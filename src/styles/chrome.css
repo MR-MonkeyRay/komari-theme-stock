@@ -1072,8 +1072,15 @@ button.ix.is-on,
     width: 24px;
     height: 24px;
   }
-  /* Icons alone, as in an app bar: a finger-sized target, a ground only when pressed or open. */
+  /* Text .tool-btn keeps desktop's auto width and frame, at a finger-sized height. */
   .tool-btn {
+    height: auto;
+    min-height: 36px;
+    padding-block: 6px;
+  }
+  /* Top bar icons alone, as in an app bar: a finger-sized target, a ground only when pressed or
+     open. :where() keeps specificity below .settings-btn[data-state='open']. */
+  :where(.topbar-tools) .tool-btn {
     width: 36px;
     height: 36px;
     padding: 0;
@@ -1081,7 +1088,7 @@ button.ix.is-on,
     background: transparent;
     border-color: transparent;
   }
-  .tool-btn:hover {
+  :where(.topbar-tools) .tool-btn:hover {
     border-color: transparent;
     background: var(--bg-hover);
   }
