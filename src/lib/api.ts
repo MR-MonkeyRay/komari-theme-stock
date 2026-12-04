@@ -1,10 +1,10 @@
-import { useQuery } from '@tanstack/react-query'
-import { useCallback, useMemo } from 'react'
+import { useQuery, useQueryClient, type Query, type QueryClient, type QueryFilters } from '@tanstack/react-query'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { parseTime } from './format'
-import { rpc, rpcBatch } from './rpc'
+import { fetchJson, isAuthDenied, isPermanent, rpc, rpcBatch } from './rpc'
 import type { Range } from './settings'
 import type { Aggregation, MetricDefinition, MetricQueryResult, NodeInfo, NodeStatus, PingTask, PingTaskStats, PublicSettings } from './types'
-import { uptimeWindowStart, type UptimeSource } from './uptime'
+import { uptimeStart, type UptimeSource } from './uptime'
 
 export const RANGE_SPEC: Record<Range, { hours: number; points: number }> = {
   '1h': { hours: 1, points: 60 },
@@ -14,15 +14,21 @@ export const RANGE_SPEC: Record<Range, { hours: number; points: number }> = {
   '7d': { hours: 168, points: 168 },
 }
 
-// The load chart's 1-minute load and swap ride along, so its buckets are the CPU chart's.
-export const HISTORY_KEYS = ['cpu.usage', 'memory.used', 'disk.used', 'net.out.rate', 'net.in.rate', 'load.average', 'swap.used'] as const
+// The load chart's 1-minute load and swap ride along so its buckets match the CPU chart's.
+// Only candle series need max/min/last; throughput and swap are read only from avg.
+const CANDLE_KEYS = ['cpu.usage', 'memory.used', 'disk.used', 'load.average'] as const
+const AVG_ONLY_KEYS = ['net.out.rate', 'net.in.rate', 'swap.used'] as const
+export const HISTORY_KEYS = [...CANDLE_KEYS, ...AVG_ONLY_KEYS] as const
 export type HistoryKey = (typeof HISTORY_KEYS)[number]
 
-async function getPublic(): Promise<PublicSettings> {
-  const res = await fetch(`${import.meta.env.BASE_URL}api/public`, { credentials: 'same-origin' })
-  const json = await res.json()
-  if (json.status !== 'success') throw new Error(json.message || 'failed to load /api/public')
-  return json.data
+async function getPublic(signal?: AbortSignal): Promise<PublicSettings> {
+  const json = (await fetchJson(`${import.meta.env.BASE_URL}api/public`, { credentials: 'same-origin' }, signal)) as {
+    status?: string
+    message?: string
+    data?: PublicSettings
+  }
+  if (json?.status !== 'success') throw new Error(json?.message || 'failed to load /api/public')
+  return json.data as PublicSettings
 }
 
 /** Current viewer; Komari answers with a `Guest` placeholder when nobody is logged in. */
@@ -39,16 +45,119 @@ export function useMe() {
     // Logging in or out happens in the admin pages, often in another tab; check again whenever the
     // viewer comes back, even within staleTime, so login-only content does not linger.
     refetchOnWindowFocus: 'always',
-    retry: 1,
+    retry: (failureCount, error) => !isPermanent(error) && failureCount < 1,
   })
 }
 
+export type KnownSession = 'guest' | 'admin'
+export type SessionState = KnownSession | 'unknown'
+export type SessionChange = 'admin-init' | 'login' | 'logout' | null
+
 /**
- * True only once Komari confirms a logged-in session. While getMe is pending (or failed) the page
- * renders as for a guest, so login-only content never flashes up for one.
+ * Session state from `useMe()`. On a private site a guest gets HTTP 401/403 instead of
+ * `{ logged_in: false }`, and react-query keeps stale `data` across failed refetches, so an auth
+ * denial overrides stale `data`; transient errors keep the last known state.
+ */
+export function sessionState(me: { data: Me | undefined; error: unknown }): SessionState {
+  if (isAuthDenied(me.error)) return 'guest'
+  if (me.data) return me.data.logged_in === true ? 'admin' : 'guest'
+  return 'unknown'
+}
+
+/**
+ * Advances the last known session (`prev`) with `next`, reporting:
+ * - `'admin-init'` on the first confirmed admin (only retries queries previously denied with auth errors),
+ * - `'login'` / `'logout'` on transitions after a session was already known,
+ * - `null` for initial guest, unchanged states, and temporary `unknown` states (such as an in-flight
+ *   refetch with no cached data).
+ */
+export function stepSession(prev: KnownSession | null, next: SessionState): { known: KnownSession | null; change: SessionChange } {
+  if (next === 'unknown') return { known: prev, change: null }
+  if (prev === null) return { known: next, change: next === 'admin' ? 'admin-init' : null }
+  if (prev === next) return { known: next, change: null }
+  return { known: next, change: next === 'admin' ? 'login' : 'logout' }
+}
+
+const SESSION_QUERY_KEYS = [['nodes'], ['status'], ['sparklines'], ['traffic-month'], ['traffic-before']] as const
+const PRIVATE_SITE_RETRY_KEYS = [['metric-defs'], ['ping-tasks']] as const
+
+function collectQueries(queryClient: QueryClient, filters: QueryFilters, into: Set<Query>) {
+  for (const q of queryClient.getQueryCache().findAll(filters)) into.add(q)
+}
+
+/**
+ * Syncs the query cache when the session is confirmed or changes in another tab:
+ * - `'logout'`: clears stale private-site `logged_in: true`, cancels and removes `['admin']`, and
+ *   invalidates session-dependent queries.
+ * - `'login'`: cancels in-flight guest requests and refetches session queries, errored/fetching
+ *   private-site metadata, and any auth-denied queries.
+ * - `'admin-init'`: refetches only queries whose last error was an auth denial (a normal admin
+ *   load has none, so it sends no extra requests).
+ */
+export function applySessionChange(queryClient: QueryClient, change: Exclude<SessionChange, null>) {
+  if (change === 'logout') {
+    // Clear stale `{ logged_in: true }` kept across a private-site 401 so a later transient error
+    // cannot make `sessionState` read logged-in again.
+    if (queryClient.getQueryData<Me>(['me'])?.logged_in) {
+      queryClient.setQueryData<Me>(['me'], { logged_in: false, username: '' })
+    }
+    void queryClient.cancelQueries({ queryKey: ['admin'] })
+    queryClient.removeQueries({ queryKey: ['admin'] })
+    for (const queryKey of SESSION_QUERY_KEYS) {
+      void queryClient.invalidateQueries({ queryKey })
+    }
+    return
+  }
+
+  const matched = new Set<Query>()
+  // Whenever the session becomes admin (first time or after guest), retry anything whose last
+  // error was an auth denial; a normal admin load has none so it sends no extra requests.
+  collectQueries(queryClient, { predicate: (q) => isAuthDenied(q.state.error) }, matched)
+  if (change === 'login') {
+    for (const queryKey of SESSION_QUERY_KEYS) collectQueries(queryClient, { queryKey }, matched)
+    // On a private site these have long staleTimes and no polling; refetch if errored or still
+    // carrying a guest request in flight.
+    for (const queryKey of PRIVATE_SITE_RETRY_KEYS) {
+      collectQueries(queryClient, { queryKey, predicate: (q) => q.state.status === 'error' || q.state.fetchStatus === 'fetching' }, matched)
+    }
+  }
+  if (!matched.size) return
+  const predicate = (q: Query) => matched.has(q)
+  // Cancel before invalidating so an in-flight guest request with no cached data is aborted
+  // instead of reused (which would let its late 401 leave the query failed until reload).
+  void queryClient.cancelQueries({ predicate })
+  void queryClient.invalidateQueries({ predicate })
+}
+
+/**
+ * Drops stale cached data from a query whose latest attempt failed with an auth denial, without
+ * changing its error state or triggering a refetch.
+ */
+export function dropDeniedData(queryClient: QueryClient, queryKey: readonly unknown[]) {
+  const query = queryClient.getQueryCache().find({ queryKey, exact: true })
+  if (query && isAuthDenied(query.state.error) && query.state.data !== undefined) {
+    query.setState({ data: undefined, dataUpdatedAt: 0 })
+  }
+}
+
+/** Follows logins and logouts made in another tab, updating the query cache on confirmed changes. */
+export function useSessionSync(session: SessionState) {
+  const queryClient = useQueryClient()
+  const known = useRef<KnownSession | null>(null)
+  useEffect(() => {
+    const step = stepSession(known.current, session)
+    known.current = step.known
+    if (step.change) applySessionChange(queryClient, step.change)
+  }, [session, queryClient])
+}
+
+/**
+ * True only when Komari last confirmed a logged-in session and the latest check was not denied.
+ * While getMe is pending (or failed without a session) the page renders as for a guest, so
+ * login-only content never flashes up for one.
  */
 export function useIsAdmin() {
-  return useMe().data?.logged_in === true
+  return sessionState(useMe()) === 'admin'
 }
 
 /** The few fields the theme takes from `admin:listClients`. */
@@ -136,11 +245,12 @@ export function useExpiryLeadDays(enabled: boolean) {
 }
 
 export function usePublicSettings() {
-  return useQuery({ queryKey: ['public'], queryFn: getPublic, staleTime: 60_000 })
+  return useQuery({ queryKey: ['public'], queryFn: ({ signal }) => getPublic(signal), staleTime: 60_000 })
 }
 
 export function useNodes() {
-  return useQuery({
+  const queryClient = useQueryClient()
+  const q = useQuery({
     queryKey: ['nodes'],
     queryFn: async ({ signal }) => {
       const res = await rpc<NodeInfo[] | Record<string, NodeInfo>>('public:getNodesInformation', {}, signal)
@@ -151,6 +261,12 @@ export function useNodes() {
     },
     refetchInterval: 60_000,
   })
+  // Once the node list is denied (private-site logout), drop the pre-logout data from cache so a
+  // later transient error (e.g. 502) cannot surface it again before a request succeeds.
+  useEffect(() => {
+    if (isAuthDenied(q.error) && q.data !== undefined) dropDeniedData(queryClient, ['nodes'])
+  }, [q.error, q.data, queryClient])
+  return q
 }
 
 export function useLatestStatus(refreshSeconds: number) {
@@ -211,32 +327,39 @@ export interface HistoryResult {
   agg: Record<Aggregation, SeriesMap>
 }
 
+const HISTORY_AGGS = ['max', 'min', 'last', 'avg'] as const
+
+/** Fetches one node's history in one batch: max/min/last for candle keys only, avg for all. */
+export async function fetchHistory(uuid: string, range: Range, signal?: AbortSignal): Promise<HistoryResult> {
+  const spec = RANGE_SPEC[range]
+  const base = { entity_ids: [uuid], hours: spec.hours, max_points: spec.points }
+  const results = await rpcBatch<MetricQueryResult[]>(
+    HISTORY_AGGS.map((aggregation) => ({
+      method: 'public:queryMetrics',
+      params: { metric_keys: aggregation === 'avg' ? HISTORY_KEYS : CANDLE_KEYS, ...base, aggregation },
+    })),
+    signal,
+  )
+  const avg = results[HISTORY_AGGS.indexOf('avg')]
+  const interval = avg.series?.find((s) => s.interval_seconds)?.interval_seconds ?? (spec.hours * 3600) / spec.points
+  return {
+    range,
+    interval,
+    start: Date.parse(avg.start),
+    end: Date.parse(avg.end),
+    agg: Object.fromEntries(HISTORY_AGGS.map((a, i) => [a, toMap(results[i])])) as Record<Aggregation, SeriesMap>,
+  }
+}
+
 /** OHLC source for one node: max/min/last/avg aggregations in one batched request. */
 export function useHistory(uuid: string | undefined, range: Range, refreshSeconds: number) {
-  const spec = RANGE_SPEC[range]
   return useQuery<HistoryResult>({
     queryKey: ['history', uuid, range],
     enabled: !!uuid,
     // While another range of the same node loads, keep the old one (dimmed); never another node's.
     placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === uuid ? prev : undefined),
     refetchInterval: Math.max(30, refreshSeconds * 10) * 1000,
-    queryFn: async ({ signal }): Promise<HistoryResult> => {
-      const aggs: Aggregation[] = ['max', 'min', 'last', 'avg']
-      const params = { metric_keys: HISTORY_KEYS, entity_ids: [uuid], hours: spec.hours, max_points: spec.points }
-      const results = await rpcBatch<MetricQueryResult[]>(
-        aggs.map((aggregation) => ({ method: 'public:queryMetrics', params: { ...params, aggregation } })),
-        signal,
-      )
-      const first = results[0]
-      const interval = first.series?.find((s) => s.interval_seconds)?.interval_seconds ?? (spec.hours * 3600) / spec.points
-      return {
-        range,
-        interval,
-        start: Date.parse(first.start),
-        end: Date.parse(first.end),
-        agg: Object.fromEntries(aggs.map((a, i) => [a, toMap(results[i])])) as Record<Aggregation, SeriesMap>,
-      }
-    },
+    queryFn: ({ signal }) => fetchHistory(uuid!, range, signal),
   })
 }
 
@@ -306,6 +429,48 @@ export interface PingHistory {
   retainedFrom: number | null
 }
 
+const PING_AGGS = ['avg', 'min', 'max'] as const
+const PING_AVG_KEYS = ['ping.latency_ms', 'ping.loss'] as const
+const PING_BAND_KEYS = ['ping.latency_ms'] as const
+
+/** Fetches one node's ping latency (avg/min/max) and loss (avg only) in one batched request. */
+export async function fetchPingHistory(uuid: string, range: Range, signal?: AbortSignal): Promise<Omit<PingHistory, 'retainedFrom'>> {
+  const spec = RANGE_SPEC[range]
+  const base = { entity_id: uuid, hours: spec.hours, max_points: spec.points }
+  const results = await rpcBatch<MetricQueryResult[]>(
+    PING_AGGS.map((aggregation) => ({
+      method: 'public:queryMetrics',
+      params: { metric_keys: aggregation === 'avg' ? PING_AVG_KEYS : PING_BAND_KEYS, ...base, aggregation },
+    })),
+    signal,
+  )
+  const lines = new Map<string, PingLine>()
+  const line = (id: string) => {
+    let l = lines.get(id)
+    if (!l) lines.set(id, (l = { avg: new Map(), min: new Map(), max: new Map(), loss: new Map() }))
+    return l
+  }
+  results.forEach((res, k) => {
+    const agg = PING_AGGS[k]
+    for (const s of res.series ?? []) {
+      const id = s.tags?.task_id
+      if (!id) continue
+      const isLoss = s.metric_key === 'ping.loss'
+      if (isLoss && agg !== 'avg') continue
+      const target = isLoss ? line(id).loss : line(id)[agg]
+      for (const p of s.points ?? []) target.set(Date.parse(p.time), p.value)
+    }
+  })
+  const avg = results[PING_AGGS.indexOf('avg')]
+  return {
+    range,
+    interval: avg.series?.find((s) => s.interval_seconds)?.interval_seconds ?? (spec.hours * 3600) / spec.points,
+    start: Date.parse(avg.start),
+    end: Date.parse(avg.end),
+    lines,
+  }
+}
+
 /**
  * Latency and loss for one node over the same range and bucket count as the CPU chart, so the time
  * axes line up. avg drives the lines; min/max give the single-carrier band.
@@ -326,39 +491,7 @@ export function usePingHistory(uuid: string | undefined, range: Range, refreshSe
     placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === uuid ? prev : undefined),
     refetchInterval: Math.max(30, refreshSeconds * 10) * 1000,
     select: withRetention,
-    queryFn: async ({ signal }) => {
-      const params = { metric_keys: ['ping.latency_ms', 'ping.loss'], entity_id: uuid, hours: spec.hours, max_points: spec.points }
-      const aggs: Aggregation[] = ['avg', 'min', 'max']
-      const results = await rpcBatch<MetricQueryResult[]>(
-        aggs.map((aggregation) => ({ method: 'public:queryMetrics', params: { ...params, aggregation } })),
-        signal,
-      )
-      const lines = new Map<string, PingLine>()
-      const line = (id: string) => {
-        let l = lines.get(id)
-        if (!l) lines.set(id, (l = { avg: new Map(), min: new Map(), max: new Map(), loss: new Map() }))
-        return l
-      }
-      results.forEach((res, k) => {
-        for (const s of res.series ?? []) {
-          const id = s.tags?.task_id
-          if (!id) continue
-          const isLoss = s.metric_key === 'ping.loss'
-          if (isLoss && aggs[k] !== 'avg') continue
-          const target = isLoss ? line(id).loss : line(id)[aggs[k] as 'avg' | 'min' | 'max']
-          for (const p of s.points ?? []) target.set(Date.parse(p.time), p.value)
-        }
-      })
-      const first = results[0]
-      const end = Date.parse(first.end)
-      return {
-        range,
-        interval: first.series?.find((s) => s.interval_seconds)?.interval_seconds ?? (spec.hours * 3600) / spec.points,
-        start: Date.parse(first.start),
-        end,
-        lines,
-      }
-    },
+    queryFn: ({ signal }) => fetchPingHistory(uuid!, range, signal),
   })
 }
 
@@ -535,11 +668,15 @@ export function useTraffic(nodes: NodeInfo[] | undefined, enabled: boolean, now:
 
 const HOUR = 3_600_000
 
+/** Points to request so server span / max_points stays under an hour despite request latency or
+ * slight clock drift. */
+export function uptimePoints(start: number, now: number) {
+  return Math.max(24, Math.ceil((now - start) / HOUR) + 1)
+}
+
 /** Sample counts of one node from `start` on, in hourly buckets when Komari still has them. */
-function queryCounts(uuid: string, start: number, signal: AbortSignal) {
-  // One point per hour or more, so the server never merges two hours into one bucket.
-  const points = Math.max(24, Math.ceil((Date.now() - start) / HOUR))
-  return rpc<MetricQueryResult>('public:queryMetrics', { metric_keys: ['cpu.usage'], entity_ids: [uuid], start: new Date(start).toISOString(), max_points: points, aggregation: 'avg' }, signal)
+function queryCounts(uuid: string, start: number, now: number, signal: AbortSignal) {
+  return rpc<MetricQueryResult>('public:queryMetrics', { metric_keys: ['cpu.usage'], entity_ids: [uuid], start: new Date(start).toISOString(), max_points: uptimePoints(start, now), aggregation: 'avg' }, signal)
 }
 
 function countBuckets(res: MetricQueryResult) {
@@ -551,31 +688,51 @@ function countBuckets(res: MetricQueryResult) {
 }
 
 /**
- * How many samples a node reported in each hour of the last 30 days (or since it was added), the
- * source of the detail page's availability strip.
- *
- * Komari answers in hourly buckets only while the start is inside the hourly rollups' retention
- * (600 hours by default); from earlier on it answers in days. Such an answer still shows where the
- * node's data starts, so the counts are asked for again from the next day on, in hours: the days
- * before that are gone and are not shown.
+ * Resolves an uptime count query, following up once when Komari falls back to daily buckets
+ * (>= 86400 s). The follow-up starts past the first daily bucket only while that stays before the
+ * answer's end; otherwise at that bucket itself. If the follow-up is not finer, has no buckets, or
+ * fails (other than caller abort or auth denial), the first answer (and its `from`) is kept.
+ * `from` never exceeds `asOf`.
  */
-export function useUptime(uuid: string | undefined, createdAt: number | null) {
+export async function resolveUptime(from: number, query: (start: number) => Promise<MetricQueryResult>, now = Date.now(), signal?: AbortSignal): Promise<UptimeSource> {
+  const toSource = (start: number, res: MetricQueryResult): UptimeSource => {
+    const asOf = Date.parse(res.end) || now
+    return { from: Math.min(start, asOf), asOf, ...countBuckets(res) }
+  }
+  const first = toSource(from, await query(from))
+  if (first.step < 86_400 || !first.buckets.length) return first
+  const earliest = Math.min(...first.buckets.map((b) => b.time))
+  const retryFrom = Math.max(first.from, earliest + DAY < first.asOf ? earliest + DAY : earliest)
+  if (!(retryFrom < first.asOf)) return first
+  try {
+    const second = toSource(retryFrom, await query(retryFrom))
+    return second.step > 0 && second.step < first.step && second.buckets.length > 0 ? second : first
+  } catch (err) {
+    if (signal?.aborted || isAuthDenied(err)) throw err
+    return first
+  }
+}
+
+/**
+ * How many samples a node reported in each hour of the last 30 days (bounded by node creation and
+ * `cpu.usage` retention), the source of the detail page's availability strip.
+ *
+ * `retentionDays` is `undefined` while metric definitions are still pending (query waits), `null`
+ * when unknown (falls back to creation/30d window), and `0` when no history is kept (no query).
+ */
+export function useUptime(uuid: string | undefined, createdAt: number | null, retentionDays: number | null | undefined) {
+  const enabled = !!uuid && (retentionDays === null || (typeof retentionDays === 'number' && Number.isFinite(retentionDays) && retentionDays > 0))
+  // React-query serializes undefined in a key array as null, so name pending and unknown apart.
+  const retentionKey = retentionDays === undefined ? 'pending' : retentionDays === null ? 'unknown' : retentionDays
   return useQuery<UptimeSource>({
-    queryKey: ['uptime', uuid, createdAt],
-    enabled: !!uuid,
+    queryKey: ['uptime', uuid, createdAt, retentionKey],
+    enabled,
     staleTime: 5 * 60_000,
     refetchInterval: 5 * 60_000,
-    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === uuid ? prev : undefined),
-    queryFn: async ({ signal }) => {
-      let from = Math.max(uptimeWindowStart(Date.now()), createdAt ?? -Infinity)
-      let res = await queryCounts(uuid!, from, signal)
-      let got = countBuckets(res)
-      if (got.step > 3600 && got.buckets.length) {
-        from = Math.min(...got.buckets.map((b) => b.time)) + DAY
-        res = await queryCounts(uuid!, from, signal)
-        got = countBuckets(res)
-      }
-      return { from, asOf: Date.parse(res.end) || Date.now(), ...got }
+    placeholderData: (prev, prevQuery) => (enabled && prevQuery?.queryKey[1] === uuid ? prev : undefined),
+    queryFn: ({ signal }) => {
+      const now = Date.now()
+      return resolveUptime(uptimeStart(now, createdAt, retentionDays ?? null), (start) => queryCounts(uuid!, start, now, signal), now, signal)
     },
   })
 }

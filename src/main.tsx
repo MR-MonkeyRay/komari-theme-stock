@@ -15,10 +15,15 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router'
 import App from './App.tsx'
 import { i18nReady } from './i18n'
+import { isPermanent } from './lib/rpc'
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { retry: 2, refetchOnWindowFocus: false, staleTime: 1000 },
+    queries: {
+      retry: (failureCount, error) => !isPermanent(error) && failureCount < 2,
+      refetchOnWindowFocus: false,
+      staleTime: 1000,
+    },
   },
 })
 

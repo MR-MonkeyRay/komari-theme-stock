@@ -141,10 +141,14 @@ export function useNow(ms = 1000, paused = false) {
   return useHeld(useSyncExternalStore(subscribe, read), paused)
 }
 
-/** `value` as it was when `hold` turned on, for as long as it stays on; the live value otherwise. */
-export function useHeld<T>(value: T, hold: boolean): T {
-  const [held, setHeld] = useState<{ value: T } | null>(null)
-  if (hold && !held) setHeld({ value })
+/**
+ * `value` as it was when `hold` turned on (or when `key` last changed while held), for as long as
+ * `hold` stays on; the live value otherwise.
+ */
+export function useHeld<T>(value: T, hold: boolean, key?: unknown): T {
+  const [held, setHeld] = useState<{ value: T; key: unknown } | null>(null)
+  const fresh = hold && (!held || !Object.is(held.key, key))
+  if (fresh) setHeld({ value, key })
   if (!hold && held) setHeld(null)
-  return hold && held ? held.value : value
+  return hold && held && !fresh ? held.value : value
 }

@@ -7,6 +7,7 @@
     "loading": "Loading…",
     "retry": "Retry",
     "retrying": "Retrying…",
+    "reload": "Reload page",
     "close": "Close",
     "all": "All",
     "candle": "Candles",
@@ -19,6 +20,10 @@
     "minute": "{{m}}m",
     "ago": "{{t}} ago",
     "agoShort": "{{t}}",
+    "ageSeconds": "{{n}}s",
+    "ageMinutes": "{{n}}m",
+    "ageHours": "{{n}}h",
+    "ageDays": "{{n}}d",
     "days_one": "{{count}} day",
     "days_other": "{{count}} days",
     "hours_one": "{{count}} hour",
@@ -264,7 +269,8 @@
     "current": "Now",
     "facts": "Node info",
     "missing": "This node doesn't exist or isn't public",
-    "back": "Back to list"
+    "back": "Back to list",
+    "loadFailed": "Couldn't load this view"
   },
   "chart": {
     "avg": "Avg",
@@ -289,7 +295,8 @@
     "connFailed": "Couldn't load connection counts",
     "noTraffic": "No traffic samples",
     "swap": "Swap",
-    "offline": "Offline · past data"
+    "offline": "Offline · past data",
+    "readingSep": ", "
   },
   "ping": {
     "title": "Latency",

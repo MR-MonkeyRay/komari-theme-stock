@@ -38,7 +38,7 @@ export function Tags({ tags, max }: { tags: string; max?: number }) {
       <span className="tags">
         {shown.map((t) => (
           <span key={t.text} className={clsx('tag', t.color && 'tag-colored')} style={t.color && TAG_COLORS[t.color] ? ({ '--tag': TAG_COLORS[t.color] } as React.CSSProperties) : undefined}>
-            {t.text}
+            <span className="tag-text">{t.text}</span>
           </span>
         ))}
         {max && list.length > max && <span className="tag tag-more">+{list.length - max}</span>}
@@ -289,13 +289,13 @@ export const QuoteBoard = memo(function QuoteBoard({ rows, view, paused, onHold,
     e.preventDefault()
   }
 
-  // In the search box: Esc clears and leaves, ↓ steps into the list (the first matching row).
+  // In the search box: Esc clears a non-empty box (keeping focus) or blurs an empty one; ↓ steps into the list (the first matching row).
   const onSearchKey = (e: KeyboardEvent<HTMLInputElement>) => {
     // Keys pressed while an IME is composing belong to the IME (Esc cancels the candidate).
     if (e.nativeEvent.isComposing) return
     if (e.key === 'Escape') {
-      setBoard({ q: '' })
-      e.currentTarget.blur()
+      if (query) setBoard({ q: '' })
+      else e.currentTarget.blur()
       e.preventDefault()
     } else if (e.key === 'ArrowDown') {
       const first = listRef.current?.querySelector<HTMLElement>('.qrow')
@@ -410,7 +410,7 @@ export const QuoteBoard = memo(function QuoteBoard({ rows, view, paused, onHold,
         onFocus={(e) => e.target.matches('.qrow:focus-visible') && onHold(true)}
         onBlur={(e) => !(e.relatedTarget instanceof Element && e.relatedTarget.matches('.qrow')) && !listRef.current?.matches(':hover') && onHold(false)}
       >
-        <div className="qhead" role="row">
+        <div className="qhead" role="group" aria-label={t('sort.button')}>
           {HEAD.map((h) =>
             h.key ? (
               <Tip key={h.cls} content={h.hint ? t(h.hint) : undefined}>
@@ -418,7 +418,6 @@ export const QuoteBoard = memo(function QuoteBoard({ rows, view, paused, onHold,
                   type="button"
                   className={clsx(h.cls, 'th', sort?.key === h.key && 'is-sorted')}
                   onClick={() => cycleSort(h.key!)}
-                  aria-sort={sort?.key === h.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
                   aria-describedby={h.hint ? `${hintId}-${h.col}` : undefined}
                 >
                   <span className="th-text">{t(`board.col.${h.col}`)}</span>
@@ -435,6 +434,7 @@ export const QuoteBoard = memo(function QuoteBoard({ rows, view, paused, onHold,
                   <span className="sort-mark" aria-hidden="true">
                     {sort?.key === h.key ? (sort.dir === 'asc' ? '▲' : '▼') : '⇅'}
                   </span>
+                  {sort?.key === h.key && <span className="sr-only">{t(`sort.${sort.dir}`)}</span>}
                 </button>
               </Tip>
             ) : (
@@ -471,7 +471,8 @@ export const QuoteBoard = memo(function QuoteBoard({ rows, view, paused, onHold,
         ) : (
           visible.map((g) => {
             const online = g.rows.filter((r) => r.online)
-            const cpuAvg = online.length ? online.reduce((a, r) => a + (r.cpu ?? 0), 0) / online.length : null
+            const cpus = online.map((r) => r.cpu).filter(finite)
+            const cpuAvg = cpus.length ? cpus.reduce((a, b) => a + b, 0) / cpus.length : null
             return (
               <section key={g.key} className="group" aria-label={g.label}>
                 {settings.groupBy !== 'none' && (

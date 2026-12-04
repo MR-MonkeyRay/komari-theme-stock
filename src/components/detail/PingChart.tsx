@@ -1,6 +1,7 @@
 import clsx from 'clsx'
 import {
   createChart,
+  createSeriesMarkers,
   customSeriesDefaultOptions,
   HistogramSeries,
   LineSeries,
@@ -11,6 +12,7 @@ import {
   type ICustomSeriesPaneRenderer,
   type ICustomSeriesPaneView,
   type ISeriesApi,
+  type ISeriesMarkersPluginApi,
   type MouseEventParams,
   type PaneRendererCustomData,
   type PriceToCoordinateConverter,
@@ -21,9 +23,12 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type R
 import { useTranslation } from 'react-i18next'
 import i18next from '../../i18n'
 import { cssVar, usePaletteVersion } from '../../lib/appearance'
+import { isPhone, useIsPhone } from '../../lib/media'
 import { lossText, type PingLineData } from '../../lib/ping'
-import { asTs, baseChartOptions, breakAtGaps, chartPalette, crosshairLabel, HIDE_LINE, localLabel, revealTime } from './chartBase'
+import { pingBucketText } from './chartAnnounce'
+import { asTs, baseChartOptions, breakAtGaps, chartPalette, chartPhoneOptions, HIDE_LINE, isolatedMarkers, localLabel, revealTime } from './chartBase'
 import { bucketAt, releaseTime, shareRange, sharedRangeFor, shareTime, stepTime, togglePin, useChartSync, userGesture, type SharedRange } from './chartSync'
+import { crosshairLabel } from './chartTime'
 import { PinMark } from './pinLine'
 
 // --- min–max band -------------------------------------------------------------------------------
@@ -152,6 +157,8 @@ const axisFormat = {
 
 export interface PingChartProps {
   lines: PingLineData[]
+  /** Bucket width in seconds, used to match a shared time when there is only one bucket. */
+  interval?: number
   /** Task shown alone, or null for every line. */
   selected: string | null
   loading?: boolean
@@ -167,23 +174,28 @@ export interface PingChartProps {
   onHover?: (time: number | null) => void
 }
 
-export default function PingChart({ lines, selected, loading, stale, offline, rangeKey, legend, legendPinned, onHover }: PingChartProps) {
+export default function PingChart({ lines, interval, selected, loading, stale, offline, rangeKey, legend, legendPinned, onHover }: PingChartProps) {
   const { t, i18n } = useTranslation()
   const host = useRef<HTMLDivElement>(null)
   const chart = useRef<IChartApi | null>(null)
   const band = useRef<ISeriesApi<'Custom', Time, BandData | WhitespaceData<Time>> | null>(null)
   const loss = useRef<ISeriesApi<'Histogram'> | null>(null)
   const series = useRef(new Map<string, ISeriesApi<'Line'>>())
+  const markers = useRef(new Map<string, ISeriesMarkersPluginApi<Time>>())
   // The pinned time, on the pane and the time axis (the panel's legend reads it from the store).
   const pinMarks = useRef<PinMark[]>([])
   const showPin = useRef<(t: number | null, reveal?: boolean) => void>(() => {})
   const palette = usePaletteVersion()
+  const phone = useIsPhone()
+  const appliedPhone = useRef(phone)
   const [cursor, setCursor] = useState<number | null>(null)
+  const [announcement, setAnnouncement] = useState('')
   // New data (another range or node): ←/→ starts again from the latest bucket.
   const [cursorData, setCursorData] = useState(rangeKey)
   if (cursorData !== rangeKey) {
     setCursorData(rangeKey)
     setCursor(null)
+    setAnnouncement('')
   }
   const report = useRef(onHover)
   useEffect(() => {
@@ -194,10 +206,10 @@ export default function PingChart({ lines, selected, loading, stale, offline, ra
 
   const times = useMemo(() => lines[0]?.points.map((p) => p.time) ?? [], [lines])
   // What following another chart's crosshair needs, kept current for the store subscription.
-  const latest = useRef({ lines, times, selected, rangeKey })
+  const latest = useRef({ lines, times, interval, selected, rangeKey })
   useEffect(() => {
-    latest.current = { lines, times, selected, rangeKey }
-  }, [lines, times, selected, rangeKey])
+    latest.current = { lines, times, interval, selected, rangeKey }
+  }, [lines, times, interval, selected, rangeKey])
   const hasData = useMemo(() => lines.some((l) => l.points.some((p) => p.avg !== null || p.loss !== null)), [lines])
   const ids = lines.map((l) => l.id).join(',')
 
@@ -205,6 +217,7 @@ export default function PingChart({ lines, selected, loading, stale, offline, ra
   useEffect(() => {
     if (!host.current) return
     const c = createChart(host.current, baseChartOptions())
+    appliedPhone.current = isPhone()
     band.current = c.addCustomSeries(new BandView(), { lastValueVisible: false, priceLineVisible: false, priceFormat: axisFormat })
     // Loss sits at the foot of the same pane on its own hidden 0–100 scale, so a healthy node
     // (no loss) gives the whole height to latency.
@@ -221,17 +234,18 @@ export default function PingChart({ lines, selected, loading, stale, offline, ra
     loss.current.attachPrimitive(pins[1])
     pinMarks.current = pins
     showPin.current = (t, reveal = false) => {
-      const ts = latest.current.times
-      const i = t === null ? -1 : bucketAt(ts, t)
+      const { times: ts, interval: step } = latest.current
+      const i = t === null ? -1 : bucketAt(ts, t, step)
       for (const m of pins) m.set(i < 0 ? null : ts[i])
       if (reveal && i >= 0) revealTime(c, ts[i])
     }
     chart.current = c
     const lineMap = series.current
+    const markerMap = markers.current
     // Show a time another chart points at: the crosshair on its bucket, the readings at it.
     const followTime = (time: number | null) => {
-      const { lines: ls, times: ts, selected: sel } = latest.current
-      const i = time === null ? -1 : bucketAt(ts, time)
+      const { lines: ls, times: ts, interval: step, selected: sel } = latest.current
+      const i = time === null ? -1 : bucketAt(ts, time, step)
       // Outside this chart's buckets (ping keeps less history) the legend still shows the time.
       const t = i < 0 ? time : ts[i]
       report.current?.(t)
@@ -253,7 +267,7 @@ export default function PingChart({ lines, selected, loading, stale, offline, ra
     // A click (not a drag: the library drops the click once the pointer moves) pins its bucket.
     const onClick = (p: MouseEventParams) => {
       if (p.time === undefined) return
-      togglePin(latest.current.times, p.time as number)
+      togglePin(latest.current.times, p.time as number, latest.current.interval)
       // A tap leaves the crosshair on the bucket it pinned; the pin marks it now.
       if (gesture.touch()) {
         c.clearCrosshairPosition()
@@ -279,12 +293,15 @@ export default function PingChart({ lines, selected, loading, stale, offline, ra
       if (st.pin !== prev.pin) showPin.current(st.pin, true)
     })
     return () => {
+      gesture.dispose()
       unfollow()
       c.timeScale().unsubscribeVisibleTimeRangeChange(onWindow)
       c.unsubscribeClick(onClick)
       c.unsubscribeCrosshairMove(onMove)
       pinMarks.current = []
       showPin.current = () => {}
+      for (const m of markerMap.values()) m.detach()
+      markerMap.clear()
       c.remove()
       chart.current = null
       band.current = null
@@ -300,12 +317,18 @@ export default function PingChart({ lines, selected, loading, stale, offline, ra
     const want = new Set(ids ? ids.split(',') : [])
     for (const [id, s] of series.current) {
       if (!want.has(id)) {
+        markers.current.get(id)?.detach()
+        markers.current.delete(id)
         c.removeSeries(s)
         series.current.delete(id)
       }
     }
     for (const id of want) {
-      if (!series.current.has(id)) series.current.set(id, c.addSeries(LineSeries, { lineWidth: 2, priceLineVisible: false, lastValueVisible: false, priceFormat: axisFormat, crosshairMarkerRadius: 3 }))
+      if (!series.current.has(id)) {
+        const s = c.addSeries(LineSeries, { lineWidth: 2, priceLineVisible: false, lastValueVisible: false, priceFormat: axisFormat, crosshairMarkerRadius: 3 })
+        series.current.set(id, s)
+        markers.current.set(id, createSeriesMarkers(s, [], { autoScale: false }))
+      }
     }
   }, [ids])
 
@@ -325,6 +348,13 @@ export default function PingChart({ lines, selected, loading, stale, offline, ra
     chart.current?.applyOptions({ timeScale: { tickMarkFormatter: localLabel }, localization: { timeFormatter: crosshairLabel } })
   }, [i18n.language])
 
+  // Phone-dependent frame options (font size, price-axis width) follow viewport changes in place.
+  useEffect(() => {
+    if (!chart.current || appliedPhone.current === phone) return
+    appliedPhone.current = phone
+    chart.current.applyOptions(chartPhoneOptions(phone))
+  }, [phone])
+
   // Data and what is shown for the current selection.
   useEffect(() => {
     const c = chart.current
@@ -333,8 +363,11 @@ export default function PingChart({ lines, selected, loading, stale, offline, ra
       const s = series.current.get(l.id)
       if (!s) continue
       const on = selected === null || selected === l.id
-      s.applyOptions({ visible: on, color: slotColor(l.slot), lastValueVisible: on && selected !== null })
-      s.setData(breakAtGaps(l.points.map((p) => (p.avg === null ? { time: asTs(p.time) } : { time: asTs(p.time), value: p.avg })), HIDE_LINE))
+      const color = slotColor(l.slot)
+      const pts = l.points.map((p) => (p.avg === null ? { time: asTs(p.time) } : { time: asTs(p.time), value: p.avg }))
+      s.applyOptions({ visible: on, color, lastValueVisible: on && selected !== null })
+      s.setData(breakAtGaps(pts, HIDE_LINE))
+      markers.current.get(l.id)?.setMarkers(on ? isolatedMarkers(pts, color) : [])
     }
     const one = selected !== null ? lines.find((l) => l.id === selected) : undefined
     band.current.applyOptions({ visible: !!one, color: one ? slotColor(one.slot) : '#888' })
@@ -370,7 +403,7 @@ export default function PingChart({ lines, selected, loading, stale, offline, ra
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Enter' && cursor !== null && times[cursor] !== undefined) {
       e.preventDefault()
-      togglePin(times, times[cursor])
+      togglePin(times, times[cursor], interval)
       return
     }
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
@@ -382,16 +415,18 @@ export default function PingChart({ lines, selected, loading, stale, offline, ra
     if (cursor !== null) i = Math.max(0, Math.min(times.length - 1, cursor + d))
     else if (pin !== null) {
       // The first step leaves the pin for the bucket beside it.
-      const at = bucketAt(times, pin)
+      const at = bucketAt(times, pin, interval)
       i = at >= 0 ? Math.max(0, Math.min(times.length - 1, at + d)) : times.indexOf(stepTime(times, pin, d) ?? (d < 0 ? times[0] : times[times.length - 1]))
     }
     setCursor(i)
     report.current?.(times[i])
     shareTime(id, times[i])
     crosshairAt(chart.current, series.current, loss.current, lines, selected, i)
+    setAnnouncement(pingBucketText(crosshairLabel(times[i] as Time), lines, selected, i, t))
   }
   const onBlur = () => {
     setCursor(null)
+    setAnnouncement('')
     report.current?.(null)
     chart.current?.clearCrosshairPosition()
     releaseTime(id)
@@ -409,7 +444,7 @@ export default function PingChart({ lines, selected, loading, stale, offline, ra
         className="kline-canvas"
         tabIndex={0}
         role="img"
-        aria-label={t('ping.chartLabel', { names: one ? one.name : new Intl.ListFormat(i18n.language, { type: 'unit' }).format(lines.map((l) => l.name)) })}
+        aria-label={t('ping.chartLabel', { names: one ? one.name : new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(lines.map((l) => l.name)) })}
         onKeyDown={onKey}
         onBlur={onBlur}
         // Capture: these must be known before the chart handles the same event.
@@ -427,6 +462,9 @@ export default function PingChart({ lines, selected, loading, stale, offline, ra
       />
       {loading && !hasData && <div className="kline-skeleton skeleton" aria-hidden="true" />}
       {offline && <span className="kline-watermark">{t('chart.offline')}</span>}
+      <span className="sr-only" aria-live="polite" aria-atomic="true">
+        {announcement}
+      </span>
     </div>
   )
 }

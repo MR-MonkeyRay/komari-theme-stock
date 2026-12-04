@@ -248,6 +248,17 @@
 .qhead .c-seen {
   justify-content: flex-end;
 }
+/* Sort buttons fill the header's height as a click target; pull the focus ring inside so the
+   sticky top bar does not clip it, with 4px of horizontal bleed into the column gap. */
+.qhead button.th {
+  align-self: stretch;
+  margin: 0 -4px;
+  padding: 0 4px;
+  border-radius: 3px;
+}
+.qhead button.th:focus-visible {
+  outline-offset: -2px;
+}
 button.th:hover {
   color: var(--text-1);
 }
@@ -738,6 +749,12 @@ button.th:hover .th-help {
   border-radius: var(--radius-sm);
   white-space: nowrap;
 }
+.tag-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .tag-colored {
   color: var(--tag);
   background: color-mix(in srgb, var(--tag) 12%, transparent);
@@ -745,6 +762,14 @@ button.th:hover .th-help {
 }
 .tag-more {
   color: var(--text-3);
+}
+/* Let board tags shrink and ellipsize so a long one does not clip the +N count. */
+.c-tags .tag {
+  min-width: 0;
+  flex-shrink: 1;
+}
+.c-tags .tag-more {
+  flex: none;
 }
 
 .c-seen {
@@ -818,6 +843,7 @@ div.empty p {
 }
 .error-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
   margin-top: 16px;
@@ -940,7 +966,12 @@ div.empty p {
     display: inline-flex;
     width: 38px;
     height: 38px;
+    background: transparent;
     border-color: transparent;
+  }
+  .sort-btn:hover:not(.is-on, [data-state='open']) {
+    border-color: transparent;
+    background: var(--bg-hover);
   }
   /* Tabs: plain words on one line that scrolls, the chosen one underlined. */
   .tabs {

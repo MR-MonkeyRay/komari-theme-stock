@@ -7,6 +7,7 @@
     "loading": "加载中…",
     "retry": "重试",
     "retrying": "正在重试…",
+    "reload": "刷新页面",
     "close": "关闭",
     "all": "全部",
     "candle": "蜡烛图",
@@ -19,6 +20,10 @@
     "minute": "{{m}}分",
     "ago": "{{t}}前",
     "agoShort": "{{t}}前",
+    "ageSeconds": "{{n}}s",
+    "ageMinutes": "{{n}}m",
+    "ageHours": "{{n}}h",
+    "ageDays": "{{n}}d",
     "days_other": "{{count}} 天",
     "hours_other": "{{count}} 小时",
     "minutes_other": "{{count}} 分钟"
@@ -250,7 +255,8 @@
     "current": "当前",
     "facts": "节点资料",
     "missing": "节点不存在或未公开",
-    "back": "返回列表"
+    "back": "返回列表",
+    "loadFailed": "无法加载此视图"
   },
   "chart": {
     "avg": "均",
@@ -275,7 +281,8 @@
     "connFailed": "连接数获取失败",
     "noTraffic": "无流量样本",
     "swap": "交换",
-    "offline": "离线 · 历史快照"
+    "offline": "离线 · 历史快照",
+    "readingSep": "，"
   },
   "ping": {
     "title": "网络延迟",

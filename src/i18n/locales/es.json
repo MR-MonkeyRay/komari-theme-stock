@@ -7,6 +7,7 @@
     "loading": "Cargando…",
     "retry": "Reintentar",
     "retrying": "Reintentando…",
+    "reload": "Recargar página",
     "close": "Cerrar",
     "all": "Todos",
     "candle": "Velas",
@@ -19,6 +20,10 @@
     "minute": "{{m}} min",
     "ago": "hace {{t}}",
     "agoShort": "{{t}}",
+    "ageSeconds": "{{n}} s",
+    "ageMinutes": "{{n}} min",
+    "ageHours": "{{n}} h",
+    "ageDays": "{{n}} d",
     "days_one": "{{count}} día",
     "days_other": "{{count}} días",
     "hours_one": "{{count}} hora",
@@ -264,7 +269,8 @@
     "current": "Ahora",
     "facts": "Datos del nodo",
     "missing": "Este nodo no existe o no es público",
-    "back": "Volver a la lista"
+    "back": "Volver a la lista",
+    "loadFailed": "No se pudo cargar esta vista"
   },
   "chart": {
     "avg": "Prom",
@@ -289,7 +295,8 @@
     "connFailed": "No se pudo cargar el recuento de conexiones",
     "noTraffic": "Sin muestras de tráfico",
     "swap": "Swap",
-    "offline": "Sin conexión · datos históricos"
+    "offline": "Sin conexión · datos históricos",
+    "readingSep": ", "
   },
   "ping": {
     "title": "Latencia",

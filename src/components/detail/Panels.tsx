@@ -3,7 +3,7 @@ import clsx from 'clsx'
 import copy from 'copy-to-clipboard'
 import { Check, Copy, Eye, EyeOff, Lock } from 'lucide-react'
 import type { TFunction } from 'i18next'
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { lazy, useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { create } from 'zustand'
 import type { ClientOps, OfflineNotice, TrafficSum } from '../../lib/api'
@@ -16,6 +16,7 @@ import { CPU_EVENT, QUOTA } from '../../lib/thresholds'
 import { Tags } from '../QuoteBoard'
 import { Pair, Tick, Tip, TipRoot, TipTrigger } from '../primitives'
 import { shareTime } from './chartSync'
+import { LazyBox } from './LazyBox'
 
 const WorldMap = lazy(() => import('./WorldMap'))
 
@@ -75,9 +76,9 @@ export function LocationPanel({ r }: { r: Row }) {
           </Tip>
         )}
       </div>
-      <Suspense fallback={<div className="world-map skeleton" />}>
-        <WorldMap lat={r.region.lat} lng={r.region.lng} online={r.online} />
-      </Suspense>
+      <LazyBox kind="map">
+        <WorldMap code={r.region.code} online={r.online} />
+      </LazyBox>
     </section>
   )
 }
@@ -256,7 +257,8 @@ export function InfoPanel({ r, admin, now, leadDays, ops, notice }: { r: Row; ad
   const expiry = parseTime(n.expired_at)
   const left = daysLeft(n, now)
   const amount = finite(n.price) && n.price > 0 ? `${n.currency ? n.currency + ' ' : ''}${n.price.toLocaleString(i18n.language, { minimumFractionDigits: 2, maximumFractionDigits: 4 })}` : n.price === -1 ? t('panel.free') : '—'
-  const billing = admin && (amount !== '—' || expiry !== null || cycle !== 0)
+  // Komari defaults billing_cycle to 30 on every node, so only an explicit price (or -1 for free) or expiry opens the tab.
+  const billing = admin && (amount !== '—' || expiry !== null)
   const machine = admin && (!!ops || !!notice)
   const swapTotal = st?.swap_total || n.swap_total || 0
   const tab: InfoTab = (picked === 'billing' && billing) || (picked === 'machine' && machine) ? picked : 'system'

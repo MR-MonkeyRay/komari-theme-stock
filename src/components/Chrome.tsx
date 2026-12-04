@@ -325,15 +325,18 @@ export const IndexStrip = memo(function IndexStrip({ m, loading, quick, onQuick 
   )
 })
 
-export function StatusBar({ conn, retrying, onRetry, items, now, version, covered }: { conn: Conn; retrying: boolean; onRetry: () => void; items: Bulletin[]; now: number; version?: string; covered?: boolean }) {
+export function StatusBar({ conn, retrying, onRetry, items, now, version, covered, statusKnown }: { conn: Conn; retrying: boolean; onRetry: () => void; items: Bulletin[]; now: number; version?: string; covered?: boolean; statusKnown: boolean }) {
   const { t } = useTranslation()
   const [index, setIndex] = useState(0)
   // The ticker pauses while the mouse is on it or its link has focus. Focus is kept as the item's
   // id: when that item resolves, its link leaves without a blur event, and the pause ends with it.
   const [hovered, setHovered] = useState(false)
   const [focusedId, setFocusedId] = useState<string | null>(null)
-  const calm = t('status.calm')
-  const list = useMemo(() => (items.length ? items : [{ id: 'calm', level: 'info' as const, text: calm }]), [items, calm])
+  // Until the first status arrives we do not know whether nodes are normal, so show the live
+  // connection state instead of claiming all nodes are calm.
+  const fallbackId = statusKnown ? 'calm' : conn === 'down' ? 'down' : 'connecting'
+  const fallback = statusKnown ? t('status.calm') : t(conn === 'down' ? 'conn.bar.down' : 'conn.bar.connecting')
+  const list = useMemo(() => (items.length ? items : [{ id: fallbackId, level: 'info' as const, text: fallback }]), [items, fallbackId, fallback])
   const current = list[index % list.length]
   // It also holds still under a node's drawer.
   const paused = hovered || focusedId === current.id || !!covered

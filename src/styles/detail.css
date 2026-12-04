@@ -40,10 +40,21 @@
   gap: 16px;
   padding: 80px 24px;
   color: var(--text-2);
+  text-align: center;
 }
 .detail-missing h2 {
   margin: 0;
   font-size: 16px;
+}
+.detail-missing p {
+  margin: 0;
+}
+.detail-missing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
 }
 
 /* ---------- quote banner ---------- */
@@ -166,6 +177,10 @@
 }
 .qb-price.off .qb-change {
   color: var(--text-3);
+}
+/* High live CPU stays red in both conventions; the change line keeps its direction color. */
+.qb-price.is-hot > b {
+  color: var(--alert);
 }
 
 .quote-banner .statbook {
@@ -725,6 +740,12 @@
 .kline-legend b.down {
   color: var(--down);
 }
+.lg-chg small {
+  margin-left: 1px;
+  font-size: 0.78em;
+  font-weight: 500;
+  opacity: 0.75;
+}
 .lg-time {
   color: var(--text-2);
 }
@@ -845,6 +866,16 @@
   position: absolute;
   inset: 38px 72px 32px 12px;
   opacity: 0.6;
+}
+.chunk-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 12px;
+  font-size: 12px;
+  text-align: center;
 }
 .kline-watermark {
   position: absolute;
@@ -1307,11 +1338,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* High-load alerts and recovery keep fixed hues in both up/down conventions. */
 .ev-rise b {
-  color: var(--up);
+  color: var(--alert);
 }
 .ev-fall b {
-  color: var(--down);
+  color: var(--online);
 }
 .ev-gap b,
 .ev-offline b {
@@ -1717,6 +1749,14 @@
     padding: 0 10px;
     font-size: 12px;
   }
+  .kline-sublegend {
+    right: 0;
+    gap: 8px;
+    overflow: hidden;
+  }
+  .sub-read {
+    gap: 8px;
+  }
   .sub-switch {
     gap: 4px;
   }
@@ -1730,6 +1770,14 @@
   .chart-mini .kline,
   .chart-load .kline {
     height: 150px;
+  }
+  /* Keep the reload button labeled and framed (chrome.css turns .tool-btn into a 36px icon button). */
+  .chunk-error .tool-btn {
+    width: auto;
+    height: 30px;
+    padding: 0 12px;
+    background: var(--bg-inset);
+    border-color: var(--line-strong);
   }
   .chart-tools .chart-now,
   .lg-ma,

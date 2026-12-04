@@ -2,6 +2,9 @@ import { ColorType, CrosshairMode, LineStyle, TickMarkType, type ChartOptions, t
 import { cssVar } from '../../lib/appearance'
 import { monthDay } from '../../lib/format'
 import { isPhone } from '../../lib/media'
+import { crosshairLabel } from './chartTime'
+
+export { DOT_MARKER_SIZE, isolatedMarkers, isolatedPoints } from './chartDots'
 
 // Shared by the detail charts (K line and ping) so they read and behave as one set.
 
@@ -30,11 +33,6 @@ export function localLabel(time: Time, type?: TickMarkType) {
   return `${two(d.getHours())}:${two(d.getMinutes())}`
 }
 
-export function crosshairLabel(time: Time) {
-  const d = new Date((time as number) * 1000)
-  return `${monthDay(d.getTime(), false)} ${two(d.getHours())}:${two(d.getMinutes())}`
-}
-
 /**
  * Keeps the gaps in a line. lightweight-charts joins a line (and an area's fill) across whitespace,
  * and draws the segment out of a point in that point's style, so the last point before each gap
@@ -58,15 +56,23 @@ export function onGrid(grid: number[], values: Map<number, number | null | undef
 }
 export const HIDE_AREA = { lineColor: 'transparent', topColor: 'transparent', bottomColor: 'transparent' }
 
+/** Frame options that differ on phones; re-applied in place when crossing the breakpoint. */
+export function chartPhoneOptions(phone: boolean): DeepPartial<ChartOptions> {
+  // Phones: a narrower price axis in smaller type leaves the plot more of the screen's width.
+  return {
+    layout: { fontSize: phone ? 10 : 11 },
+    rightPriceScale: { minimumWidth: phone ? 48 : 68 },
+  }
+}
+
 /** Options every detail chart is created with; colors come from `chartPalette`. */
 export function baseChartOptions(): DeepPartial<ChartOptions> {
-  // Phones: a narrower price axis in smaller type leaves the plot more of the screen's width.
-  const phone = isPhone()
+  const { layout, rightPriceScale } = chartPhoneOptions(isPhone())
   return {
     autoSize: true,
-    layout: { attributionLogo: false, fontFamily: cssVar('--font-mono'), fontSize: phone ? 10 : 11, panes: { enableResize: false } },
+    layout: { attributionLogo: false, fontFamily: cssVar('--font-mono'), ...layout, panes: { enableResize: false } },
     crosshair: { mode: CrosshairMode.Normal },
-    rightPriceScale: { minimumWidth: phone ? 48 : 68, scaleMargins: { top: 0.12, bottom: 0.08 } },
+    rightPriceScale: { ...rightPriceScale, scaleMargins: { top: 0.12, bottom: 0.08 } },
     timeScale: { timeVisible: true, secondsVisible: false, rightOffset: 2, fixLeftEdge: true, fixRightEdge: true, lockVisibleTimeRangeOnResize: true, tickMarkFormatter: localLabel },
     localization: { timeFormatter: crosshairLabel },
     handleScroll: { mouseWheel: false, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },

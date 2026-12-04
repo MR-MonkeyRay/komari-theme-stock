@@ -7,6 +7,7 @@
     "loading": "Carregando…",
     "retry": "Tentar de novo",
     "retrying": "Tentando de novo…",
+    "reload": "Recarregar página",
     "close": "Fechar",
     "all": "Todos",
     "candle": "Velas",
@@ -19,6 +20,10 @@
     "minute": "{{m}}min",
     "ago": "há {{t}}",
     "agoShort": "{{t}}",
+    "ageSeconds": "{{n}}s",
+    "ageMinutes": "{{n}}min",
+    "ageHours": "{{n}}h",
+    "ageDays": "{{n}}d",
     "days_one": "{{count}} dia",
     "days_other": "{{count}} dias",
     "hours_one": "{{count}} hora",
@@ -264,7 +269,8 @@
     "current": "Agora",
     "facts": "Dados do nó",
     "missing": "Este nó não existe ou não é público",
-    "back": "Voltar à lista"
+    "back": "Voltar à lista",
+    "loadFailed": "Não foi possível carregar esta visualização"
   },
   "chart": {
     "avg": "Méd",
@@ -289,7 +295,8 @@
     "connFailed": "Falha ao carregar contagem de conexões",
     "noTraffic": "Sem amostras de tráfego",
     "swap": "Swap",
-    "offline": "Offline · dados históricos"
+    "offline": "Offline · dados históricos",
+    "readingSep": ", "
   },
   "ping": {
     "title": "Latência",

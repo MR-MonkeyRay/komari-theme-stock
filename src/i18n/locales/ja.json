@@ -7,6 +7,7 @@
     "loading": "読み込み中…",
     "retry": "再試行",
     "retrying": "再試行中…",
+    "reload": "ページを再読み込み",
     "close": "閉じる",
     "all": "すべて",
     "candle": "ローソク足",
@@ -19,6 +20,10 @@
     "minute": "{{m}}分",
     "ago": "{{t}}前",
     "agoShort": "{{t}}前",
+    "ageSeconds": "{{n}}秒",
+    "ageMinutes": "{{n}}分",
+    "ageHours": "{{n}}時間",
+    "ageDays": "{{n}}日",
     "days_other": "{{count}} 日",
     "hours_other": "{{count}} 時間",
     "minutes_other": "{{count}} 分"
@@ -250,7 +255,8 @@
     "current": "現在",
     "facts": "ノード情報",
     "missing": "ノードが存在しないか、公開されていません",
-    "back": "一覧に戻る"
+    "back": "一覧に戻る",
+    "loadFailed": "この表示を読み込めません"
   },
   "chart": {
     "avg": "平",
@@ -275,7 +281,8 @@
     "connFailed": "接続数の取得に失敗しました",
     "noTraffic": "トラフィックのサンプルなし",
     "swap": "スワップ",
-    "offline": "オフライン · 過去のスナップショット"
+    "offline": "オフライン · 過去のスナップショット",
+    "readingSep": "、"
   },
   "ping": {
     "title": "ネットワーク遅延",

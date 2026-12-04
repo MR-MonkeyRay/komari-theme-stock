@@ -76,12 +76,25 @@ export function dayStart(ms: number) {
   return d.getTime()
 }
 
+/** Local midnight after `ms`. */
+export function nextDayStart(ms: number) {
+  const d = new Date(ms)
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime()
+}
+
 /** Local midnight that opens the 30-day window ending today. */
 export function uptimeWindowStart(now: number) {
   const d = new Date(now)
   d.setHours(0, 0, 0, 0)
   d.setDate(d.getDate() - (UPTIME_DAYS - 1))
   return d.getTime()
+}
+
+/** Where availability counting starts (ms): the latest of the 30-day window, node creation, and
+ * metric retention (`null` when unknown). */
+export function uptimeStart(now: number, createdAt: number | null, retentionDays: number | null) {
+  const retained = retentionDays !== null && Number.isFinite(retentionDays) && retentionDays >= 0 ? now - retentionDays * 86_400_000 : -Infinity
+  return Math.max(uptimeWindowStart(now), createdAt ?? -Infinity, retained)
 }
 
 function median(sorted: number[]) {
@@ -125,27 +138,43 @@ export function buildUptime(src: UptimeSource, live: { online: boolean; lastSeen
     const e = Math.min(t + stepMs, asOf)
     if (e <= s) continue
     const tracked = (e - s) / 1000
-    let online: number
-    let gapFrom = s
-    if (t + stepMs > asOf) {
-      const reach = live.online ? e : Math.min(e, live.lastSeen ?? s)
-      online = Math.max(0, reach - s) / 1000
-      gapFrom = Math.max(s, reach)
+    const filling = t + stepMs > asOf
+    let reach = e
+    let online = 0
+    if (filling) {
+      reach = live.online ? e : Math.max(s, Math.min(e, live.lastSeen ?? s))
     } else {
       const c = counts.get(t) ?? 0
       const base = usual(t)
       const share = c === 0 ? 0 : base === null ? 1 : c / ((base * tracked) / src.step)
       online = share >= FULL ? tracked : tracked * share
     }
-    const key = dayStart(s)
-    let day = days[days.length - 1]
-    if (!day || day.day !== key) days.push((day = { day: key, tracked: 0, online: 0, ratio: 1, level: 'ok', gaps: [] }))
-    day.tracked += tracked
-    day.online += online
-    if (tracked - online >= 1) {
-      const last = day.gaps[day.gaps.length - 1]
-      if (last && last[1] === gapFrom) last[1] = e
-      else day.gaps.push([gapFrom, e])
+    // A bucket that crosses local midnight (daily buckets outside UTC, hourly buckets in
+    // half/quarter-hour zones) is split at each midnight so counts and gaps land on their day.
+    for (let a = s; a < e; ) {
+      const key = dayStart(a)
+      const b = Math.min(e, nextDayStart(a))
+      const partTracked = (b - a) / 1000
+      let partOnline: number
+      let gapFrom: number
+      if (filling) {
+        const partReach = Math.max(a, Math.min(b, reach))
+        partOnline = (partReach - a) / 1000
+        gapFrom = partReach
+      } else {
+        partOnline = online === tracked ? partTracked : a === s && b === e ? online : (online * (b - a)) / (e - s)
+        gapFrom = a
+      }
+      let day = days[days.length - 1]
+      if (!day || day.day !== key) days.push((day = { day: key, tracked: 0, online: 0, ratio: 1, level: 'ok', gaps: [] }))
+      day.tracked += partTracked
+      day.online += partOnline
+      if (partTracked - partOnline >= 1) {
+        const last = day.gaps[day.gaps.length - 1]
+        if (last && last[1] === gapFrom) last[1] = b
+        else day.gaps.push([gapFrom, b])
+      }
+      a = b
     }
   }
 

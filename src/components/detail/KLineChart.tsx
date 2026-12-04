@@ -6,16 +6,29 @@ import { useTranslation } from 'react-i18next'
 import type { ConnPoint } from '../../lib/api'
 import { cssVar, usePaletteVersion } from '../../lib/appearance'
 import { isCandle, movingAverage, volumeBars, type Candle, type Slot, type Volume } from '../../lib/candles'
-import { size } from '../../lib/format'
-import { isPhone } from '../../lib/media'
+import { signed, size } from '../../lib/format'
+import { isPhone, useIsPhone } from '../../lib/media'
 import type { ChartStyle } from '../../lib/settings'
-import { asTs, baseChartOptions, breakAtGaps, chartPalette, crosshairLabel, HIDE_AREA, HIDE_LINE, localLabel, onGrid, revealTime } from './chartBase'
+import { klineBucketText } from './chartAnnounce'
+import { asTs, baseChartOptions, breakAtGaps, chartPalette, chartPhoneOptions, HIDE_AREA, HIDE_LINE, isolatedMarkers, localLabel, onGrid, revealTime } from './chartBase'
 import { bucketAt, releaseTime, shareRange, sharedRangeFor, shareTime, stepTime, togglePin, useChartSync, userGesture, type SharedRange } from './chartSync'
+import { crosshairLabel } from './chartTime'
 import { PinMark } from './pinLine'
 
 // On phones the axis drops the "/s" (the legend above it keeps it), so it is as narrow as the others.
-const VOL_FORMAT = { type: 'custom' as const, formatter: (v: number) => (v > 0 ? size(v, !isPhone()) : '0'), minMove: 1 }
+const volFormat = (phone: boolean) => ({ type: 'custom' as const, formatter: (v: number) => (v > 0 ? size(v, !phone) : '0'), minMove: 1 })
 const COUNT_FORMAT = { type: 'custom' as const, formatter: (v: number) => (v >= 10_000 ? `${(v / 1000).toFixed(0)}k` : String(Math.round(v))), minMove: 1 }
+
+// Per-series formatters: the chart-wide localization formatter would also hit the volume pane.
+// A percentage axis stays within 0–100 even where the event marks add headroom, and one from
+// zero labels nothing below it.
+function makeValueFormat(fmt: { current: (v: number) => string }, percent: boolean | undefined, zero: boolean | undefined, minMove: number) {
+  return {
+    type: 'custom' as const,
+    formatter: (v: number) => ((percent && v > 100.001) || ((percent || zero) && v < -0.001) ? '' : fmt.current(v)),
+    minMove,
+  }
+}
 
 /** Applies a shared window; one that ends before this chart's first sample is skipped (else
  * lightweight-charts would squeeze it to a sliver), one it cannot place keeps the current one. */
@@ -50,6 +63,10 @@ export interface KLineProps {
   marks?: ChartMark[]
   /** axis/legend formatter for candle values */
   format: (v: number) => string
+  /** Smallest tick step matching `format`'s precision (defaults to 0.1 for `percent`, else 0.01). */
+  minMove?: number
+  /** Bucket width in seconds, used to match a shared time when there is only one bucket. */
+  interval?: number
   /** clamp autoscale to [0, 100] for percentages */
   percent?: boolean
   /** Keep the scale's floor at zero. */
@@ -76,7 +93,7 @@ interface Hover {
   volume?: Volume
 }
 
-export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, look = 'candle', marks, format, percent, zero, level, overlay, ma, loading, stale, offline, label, rangeKey }: KLineProps) {
+export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, look = 'candle', marks, format, minMove, interval, percent, zero, level, overlay, ma, loading, stale, offline, label, rangeKey }: KLineProps) {
   const { t, i18n } = useTranslation()
   const host = useRef<HTMLDivElement>(null)
   const chart = useRef<IChartApi | null>(null)
@@ -98,21 +115,33 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
   const levelLines = useRef<[ISeriesApi<'Candlestick'> | ISeriesApi<'Area'>, IPriceLine][]>([])
   const levelAt = useRef<number | null>(null)
   const overlayMax = useRef(1)
-  const markers = useRef<{ candle: ISeriesMarkersPluginApi<Time>; area: ISeriesMarkersPluginApi<Time> } | null>(null)
+  const markers = useRef<{
+    candle: ISeriesMarkersPluginApi<Time>
+    area: ISeriesMarkersPluginApi<Time>
+    tcp?: ISeriesMarkersPluginApi<Time>
+    udp?: ISeriesMarkersPluginApi<Time>
+    overlay?: ISeriesMarkersPluginApi<Time>
+  } | null>(null)
   // The pinned time: drawn on every pane and the time axis, read by the legend when nothing is hovered.
   const pinMarks = useRef<PinMark[]>([])
   const showPin = useRef<(t: number | null, reveal?: boolean) => void>(() => {})
   const id = useId()
   const gesture = useMemo(() => userGesture(), [])
   const palette = usePaletteVersion()
+  const phone = useIsPhone()
+  const priceStep = minMove ?? (percent ? 0.1 : 0.01)
+  const appliedStep = useRef(priceStep)
+  const appliedPhone = useRef(phone)
   const [hover, setHover] = useState<Hover | null>(null)
   const [pinned, setPinned] = useState<Hover | null>(null)
   const [cursor, setCursor] = useState<number | null>(null)
+  const [announcement, setAnnouncement] = useState('')
   // New data (another range or node): ←/→ starts again from the latest bucket.
   const [cursorData, setCursorData] = useState(rangeKey)
   if (cursorData !== rangeKey) {
     setCursorData(rangeKey)
     setCursor(null)
+    setAnnouncement('')
   }
   const fmt = useRef(format)
   useEffect(() => {
@@ -120,6 +149,13 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
   }, [format])
 
   const candles = useMemo(() => slots.filter(isCandle), [slots])
+  const areaPoints = useMemo(() => slots.map((x) => (isCandle(x) ? { time: asTs(x.time), value: x.avg } : { time: asTs(x.time) })), [slots])
+  const connPoints = useMemo(() => {
+    if (!volume) return null
+    const grid = slots.map((x) => x.time)
+    const build = (k: 'tcp' | 'udp') => onGrid(grid, new Map((conn ?? []).map((c) => [c.time, c[k]])))
+    return { tcp: build('tcp'), udp: build('udp') }
+  }, [volume, conn, slots])
   const line = look === 'line'
   const bars = useMemo(() => (volume ? volumeBars(volume, candles, line) : []), [volume, candles, line])
   // The crosshair reports a time; the legend reads that bucket from here, in either view.
@@ -132,10 +168,10 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
   // Not hovering: the latest bucket with connection samples (its history refreshes on its own clock).
   const lastConn = useMemo(() => conn?.findLast((c) => c.tcp !== null || c.udp !== null), [conn])
   // What following another chart's crosshair needs, kept current for the store subscription.
-  const latest = useRef({ slots, line, rangeKey })
+  const latest = useRef({ slots, interval, line, rangeKey })
   useEffect(() => {
-    latest.current = { slots, line, rangeKey }
-  }, [slots, line, rangeKey])
+    latest.current = { slots, interval, line, rangeKey }
+  }, [slots, interval, line, rangeKey])
   // The VOL pane's own legend sits at the top of that pane, which moves as the chart resizes.
   const legend = useRef<HTMLDivElement>(null)
   const [subTop, setSubTop] = useState<number | null>(null)
@@ -144,10 +180,9 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
   useEffect(() => {
     if (!host.current) return
     const c = createChart(host.current, baseChartOptions())
-    // Per-series formatters: the chart-wide localization formatter would also hit the volume pane.
-    // A percentage axis stays within 0–100 even where the event marks add headroom, and one from
-    // zero labels nothing below it.
-    const valueFormat = { type: 'custom' as const, formatter: (v: number) => ((percent && v > 100.001) || ((percent || zero) && v < -0.001) ? '' : fmt.current(v)), minMove: 0.01 }
+    appliedPhone.current = isPhone()
+    appliedStep.current = priceStep
+    const valueFormat = makeValueFormat(fmt, percent, zero, priceStep)
     const fit = (original: () => { priceRange: { minValue: number; maxValue: number } } | null) => {
       const r = original()
       if (!r) return r
@@ -177,9 +212,9 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
       // VOL: throughput bars from zero, hollow under a rising candle and solid under a falling one,
       // drawn with the candle series itself (open 0 → close v rises, v → 0 falls) so they match the
       // candles above exactly.
-      const volFormat = VOL_FORMAT
-      s.vol = c.addSeries(CandlestickSeries, { priceFormat: volFormat, wickVisible: false, priceLineVisible: false, lastValueVisible: false }, 1)
-      const avgLine = { lineWidth: 1 as const, priceFormat: volFormat, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }
+      const vf = volFormat(isPhone())
+      s.vol = c.addSeries(CandlestickSeries, { priceFormat: vf, wickVisible: false, priceLineVisible: false, lastValueVisible: false }, 1)
+      const avgLine = { lineWidth: 1 as const, priceFormat: vf, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }
       s.volMa5 = c.addSeries(LineSeries, { ...avgLine, visible: !isPhone() }, 1)
       s.volMa10 = c.addSeries(LineSeries, avgLine, 1)
       // 连接 view: TCP and UDP counts as two indicator lines on a scale from zero.
@@ -211,7 +246,13 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
     chart.current = c
     series.current = s
 
-    markers.current = { candle: createSeriesMarkers(candle, []), area: createSeriesMarkers(area, []) }
+    markers.current = {
+      candle: createSeriesMarkers(candle, []),
+      area: createSeriesMarkers(area, []),
+      tcp: s.tcp && createSeriesMarkers(s.tcp, [], { autoScale: false }),
+      udp: s.udp && createSeriesMarkers(s.udp, [], { autoScale: false }),
+      overlay: s.overlay && createSeriesMarkers(s.overlay, [], { autoScale: false }),
+    }
 
     // The pin: a line down each pane (whichever series it shows) and the time on the axis.
     const pins = [new PinMark('line', true), new PinMark('label')]
@@ -224,8 +265,8 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
     pinMarks.current = pins
     // On this chart's own bucket; a time outside its data marks nothing and reads as a gap.
     showPin.current = (t, reveal = false) => {
-      const ss = latest.current.slots
-      const k = t === null ? undefined : ss[bucketAt(ss.map((x) => x.time), t)]
+      const { slots: ss, interval: step } = latest.current
+      const k = t === null ? undefined : ss[bucketAt(ss.map((x) => x.time), t, step)]
       for (const m of pins) m.set(k ? k.time : null)
       setPinned(t === null ? null : { time: k?.time ?? t, candle: k && isCandle(k) ? k : null })
       // A pin moved out of the window (stepped past a phone's shorter one) brings the window along.
@@ -236,8 +277,8 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
     const followTime = (t: number | null) => {
       const sr = series.current
       if (!sr) return
-      const { slots: ss, line: ln } = latest.current
-      const k = t === null ? undefined : ss[bucketAt(ss.map((x) => x.time), t)]
+      const { slots: ss, interval: step, line: ln } = latest.current
+      const k = t === null ? undefined : ss[bucketAt(ss.map((x) => x.time), t, step)]
       if (t === null) {
         c.clearCrosshairPosition()
         setHover(null)
@@ -270,7 +311,7 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
     // A click (not a drag: the library drops the click once the pointer moves) pins its bucket.
     const onClick = (p: MouseEventParams) => {
       if (p.time === undefined) return
-      togglePin(latest.current.slots.map((x) => x.time), p.time as number)
+      togglePin(latest.current.slots.map((x) => x.time), p.time as number, latest.current.interval)
       // A tap leaves the crosshair on the bucket it pinned; the pin marks it now.
       if (gesture.touch()) {
         c.clearCrosshairPosition()
@@ -296,10 +337,12 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
       if (st.pin !== prev.pin) showPin.current(st.pin, true)
     })
     return () => {
+      gesture.dispose()
       unfollow()
       c.timeScale().unsubscribeVisibleTimeRangeChange(onWindow)
       c.unsubscribeClick(onClick)
       c.unsubscribeCrosshairMove(onMove)
+      for (const m of Object.values(markers.current ?? {})) m?.detach()
       markers.current = null
       levelLines.current = []
       pinMarks.current = []
@@ -316,6 +359,22 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
   useEffect(() => {
     chart.current?.applyOptions({ timeScale: { tickMarkFormatter: localLabel }, localization: { timeFormatter: crosshairLabel } })
   }, [i18n.language])
+
+  // Phone-dependent frame options (font size, price-axis width) follow viewport changes in place.
+  useEffect(() => {
+    if (!chart.current || appliedPhone.current === phone) return
+    appliedPhone.current = phone
+    chart.current.applyOptions(chartPhoneOptions(phone))
+  }, [phone])
+
+  // Tick precision follows the formatter (e.g. GiB switches between 2 and 1 decimals at 100 GiB).
+  useEffect(() => {
+    const s = series.current
+    if (!s || appliedStep.current === priceStep) return
+    appliedStep.current = priceStep
+    const vf = makeValueFormat(fmt, percent, zero, priceStep)
+    for (const x of [s.candle, s.area, s.ma5, s.ma20]) x?.applyOptions({ priceFormat: vf })
+  }, [priceStep, percent, zero])
 
   // Palette (theme or up/down convention changed).
   useEffect(() => {
@@ -351,27 +410,8 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
     s.candle.applyOptions({ visible: !line })
     s.area.applyOptions({ visible: line })
     // In the line look the gold MA20 is the average line; MA5 would only crowd it.
-    s.ma5?.applyOptions({ visible: !line && !isPhone() })
-  }, [line])
-
-  // Event marks on the visible series: ▲ over a rise, ▼ under a fall, a dot over a memory high.
-  useEffect(() => {
-    const m = markers.current
-    if (!m) return
-    const known = new Set(candles.map((c) => c.time))
-    const list: SeriesMarker<Time>[] = (marks ?? [])
-      .filter((e) => known.has(e.time))
-      .sort((a, b) => a.time - b.time)
-      .map((e) =>
-        e.kind === 'rise'
-          ? { time: asTs(e.time), position: 'aboveBar', shape: 'arrowUp', color: cssVar('--up'), size: 0.7 }
-          : e.kind === 'fall'
-            ? { time: asTs(e.time), position: 'belowBar', shape: 'arrowDown', color: cssVar('--down'), size: 0.7 }
-            : { time: asTs(e.time), position: 'aboveBar', shape: 'circle', color: cssVar('--warn'), size: 0.6 },
-      )
-    m.candle.setMarkers(line ? [] : list)
-    m.area.setMarkers(line ? list : [])
-  }, [marks, candles, line, palette])
+    s.ma5?.applyOptions({ visible: !line && !phone })
+  }, [line, phone])
 
   // Sub-pane view.
   useEffect(() => {
@@ -379,20 +419,27 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
     if (!s?.vol) return
     const vol = sub === 'vol'
     // The pane's axis labels take the first series' format, which is the (hidden) volume bars.
-    for (const x of [s.vol, s.volMa5, s.volMa10]) x?.applyOptions({ visible: vol && (x !== s.volMa5 || !isPhone()), priceFormat: vol ? VOL_FORMAT : COUNT_FORMAT })
+    const vf = volFormat(phone)
+    for (const x of [s.vol, s.volMa5, s.volMa10]) x?.applyOptions({ visible: vol && (x !== s.volMa5 || !phone), priceFormat: vol ? vf : COUNT_FORMAT })
     s.tcp?.applyOptions({ visible: !vol })
     s.udp?.applyOptions({ visible: !vol })
-  }, [sub])
+  }, [sub, phone])
 
   useEffect(() => {
     const s = series.current
-    if (!s?.tcp || !s.udp) return
+    if (!s?.tcp || !s.udp || !connPoints) return
     // On the candles' bucket grid: the connection history skips buckets without samples.
-    const grid = slots.map((x) => x.time)
-    const line = (k: 'tcp' | 'udp') => breakAtGaps(onGrid(grid, new Map((conn ?? []).map((c) => [c.time, c[k]]))), HIDE_LINE)
-    s.tcp.setData(line('tcp'))
-    s.udp.setData(line('udp'))
-  }, [conn, slots])
+    s.tcp.setData(breakAtGaps(connPoints.tcp, HIDE_LINE))
+    s.udp.setData(breakAtGaps(connPoints.udp, HIDE_LINE))
+  }, [connPoints])
+
+  useEffect(() => {
+    const m = markers.current
+    if (!m?.tcp || !m.udp || !connPoints) return
+    const show = sub !== 'vol'
+    m.tcp.setMarkers(show ? isolatedMarkers(connPoints.tcp, cssVar('--conn-tcp')) : [])
+    m.udp.setMarkers(show ? isolatedMarkers(connPoints.udp, cssVar('--conn-udp')) : [])
+  }, [connPoints, sub, palette])
 
   // The level, before the data below so the scale takes it in with them.
   const levelValue = level?.value ?? null
@@ -414,9 +461,12 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
     const s = series.current
     if (!s?.overlay) return
     overlayMax.current = overlay?.max || 1
-    s.overlay.applyOptions({ visible: !!overlay, color: overlay ? cssVar(overlay.color) : 'transparent' })
+    const color = overlay ? cssVar(overlay.color) : 'transparent'
+    s.overlay.applyOptions({ visible: !!overlay, color })
     // On the candles' bucket grid, broken where a bucket has no sample.
-    s.overlay.setData(overlay ? breakAtGaps(onGrid(slots.map((x) => x.time), overlayByTime), HIDE_LINE) : [])
+    const pts = overlay ? onGrid(slots.map((x) => x.time), overlayByTime) : []
+    s.overlay.setData(overlay ? breakAtGaps(pts, HIDE_LINE) : [])
+    markers.current?.overlay?.setMarkers(overlay ? isolatedMarkers(pts, color) : [])
   }, [overlay, overlayByTime, slots, palette])
 
   // Data.
@@ -435,7 +485,7 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
         })
       : null
     s.candle.setData(slots.map((x) => (isCandle(x) ? { time: asTs(x.time), open: x.open, high: x.high, low: x.low, close: x.close } : { time: asTs(x.time) })))
-    s.area.setData(breakAtGaps(slots.map((x) => (isCandle(x) ? { time: asTs(x.time), value: x.avg } : { time: asTs(x.time) })), HIDE_AREA))
+    s.area.setData(breakAtGaps(areaPoints, HIDE_AREA))
     if (s.ma5 && s.ma20) {
       const conv = (arr: { time: number; value?: number }[]) => breakAtGaps(arr.map((p) => (p.value === undefined ? { time: asTs(p.time) } : { time: asTs(p.time), value: p.value })), HIDE_LINE)
       s.ma5.setData(conv(movingAverage(slots, 5)))
@@ -458,7 +508,29 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
       s.volMa5.setData(breakAtGaps(onGrid(grid, new Map(bars.map((b) => [b.time, b.ma5]))), HIDE_LINE))
       s.volMa10.setData(breakAtGaps(onGrid(grid, new Map(bars.map((b) => [b.time, b.ma10]))), HIDE_LINE))
     }
-  }, [slots, candles, bars, palette, line])
+  }, [slots, candles, areaPoints, bars, palette, line])
+
+  // Event marks on the visible series (▲ rise, ▼ fall, dot over a memory high), merged with
+  // isolated-sample dots in line mode. Runs after `setData` above so markers resolve against current bars.
+  useEffect(() => {
+    const m = markers.current
+    if (!m) return
+    const known = new Set(candles.map((c) => c.time))
+    const list: SeriesMarker<Time>[] = (marks ?? [])
+      .filter((e) => known.has(e.time))
+      .sort((a, b) => a.time - b.time)
+      .map((e) =>
+        e.kind === 'rise'
+          ? { time: asTs(e.time), position: 'aboveBar', shape: 'arrowUp', color: cssVar('--alert'), size: 0.7 }
+          : e.kind === 'fall'
+            ? { time: asTs(e.time), position: 'belowBar', shape: 'arrowDown', color: cssVar('--online'), size: 0.7 }
+            : { time: asTs(e.time), position: 'aboveBar', shape: 'circle', color: cssVar('--warn'), size: 0.6 },
+      )
+    const dots = line ? isolatedMarkers(areaPoints, cssVar('--chart-line')) : []
+    const areaList = dots.length && list.length ? [...dots, ...list].sort((a, b) => (a.time as number) - (b.time as number)) : dots.length ? dots : list
+    m.candle.setMarkers(line ? [] : list)
+    m.area.setMarkers(line ? areaList : [])
+  }, [marks, candles, areaPoints, line, palette])
 
   // Keep the VOL legend at the top of its pane.
   useLayoutEffect(() => {
@@ -498,7 +570,7 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Enter' && cursor !== null && candles[cursor]) {
       e.preventDefault()
-      togglePin(slots.map((x) => x.time), candles[cursor].time)
+      togglePin(slots.map((x) => x.time), candles[cursor].time, interval)
       return
     }
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
@@ -519,10 +591,12 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
     // Moving the crosshair from code fires no crosshair event: update the legend here.
     setHover({ time: c.time, candle: c })
     shareTime(id, c.time)
+    setAnnouncement(klineBucketText(crosshairLabel(c.time as Time), c, line, format, t))
   }
   const onBlur = () => {
     setCursor(null)
     setHover(null)
+    setAnnouncement('')
     chart.current?.clearCrosshairPosition()
     releaseTime(id)
   }
@@ -590,9 +664,9 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
             <span>
               {t('chart.close')} <b className={dir}>{format(shown.close)}</b>
             </span>
-            {shown.open > 0 && (
+            {(percent || shown.open > 0) && (
               <span className="lg-chg">
-                {t('chart.change')} <b className={dir}>{((chg / shown.open) * 100).toFixed(2)}%</b>
+                {t('chart.change')} <b className={dir}>{percent ? <>{signed(chg, 1)}<small>pp</small></> : `${((chg / shown.open) * 100).toFixed(2)}%`}</b>
               </span>
             )}
             {overlayRead}
@@ -664,17 +738,17 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
               <b className={bar.dir}>{size(bar.total, true)}</b>
               <span className="lg-split">
                 (<i className="net-up">↑</i>
-                {size(bar.up)} <i className="net-down">↓</i>
-                {size(bar.down)})
+                {size(bar.up, true)} <i className="net-down">↓</i>
+                {size(bar.down, true)})
               </span>
               {bar.ma5 !== undefined && (
                 <span className="lg-ma5">
-                  MA5 <b>{size(bar.ma5)}</b>
+                  MA5 <b>{size(bar.ma5, true)}</b>
                 </span>
               )}
               {bar.ma10 !== undefined && (
                 <span className="lg-ma10">
-                  MA10 <b>{size(bar.ma10)}</b>
+                  MA10 <b>{size(bar.ma10, true)}</b>
                 </span>
               )}
             </>
@@ -687,6 +761,9 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
       )}
       {loading && !candles.length && <div className="kline-skeleton skeleton" aria-hidden="true" />}
       {offline && <span className="kline-watermark">{t('chart.offline')}</span>}
+      <span className="sr-only" aria-live="polite" aria-atomic="true">
+        {announcement}
+      </span>
     </div>
   )
 }

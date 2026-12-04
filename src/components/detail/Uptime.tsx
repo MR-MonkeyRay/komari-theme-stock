@@ -1,13 +1,13 @@
 import clsx from 'clsx'
 import { ChartCandlestick, ChevronLeft, ChevronRight, CircleQuestionMark, X } from 'lucide-react'
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useUptime } from '../../lib/api'
+import { useMetricDefinitions, useUptime } from '../../lib/api'
 import { clock, duration, monthDay, parseTime, sameDay, weekday } from '../../lib/format'
 import type { Row } from '../../lib/model'
-import { buildUptime, UPTIME_DAYS, type UptimeDay } from '../../lib/uptime'
+import { buildUptime, nextDayStart, UPTIME_DAYS, type UptimeDay } from '../../lib/uptime'
 import { Tip } from '../primitives'
-import { useOpenDay } from './uptimeDay'
+import { closeUptimeDay, focusDayBar, useOpenDay } from './uptimeDay'
 
 /** Floored, so a day with any time offline never reads 100%. */
 function share(ratio: number, digits: number) {
@@ -48,7 +48,9 @@ function useDayText() {
 export function UptimeStrip({ r, now, reach, onShow }: { r: Row; now: number; reach: number; onShow: (from: number, to: number, pin: number | null) => void }) {
   const { t } = useTranslation()
   const uuid = r.node.uuid
-  const q = useUptime(uuid, parseTime(r.node.created_at))
+  const defs = useMetricDefinitions()
+  const retentionDays = defs.isSuccess || defs.isError ? (defs.data?.find((d) => d.name === 'cpu.usage')?.retention_days ?? null) : undefined
+  const q = useUptime(uuid, parseTime(r.node.created_at), retentionDays)
   const up = useMemo(() => (q.data ? buildUptime(q.data, { online: r.online, lastSeen: r.lastSeen }) : null), [q.data, r.online, r.lastSeen])
   const days = up?.days ?? []
   const [help, setHelp] = useState(false)
@@ -57,6 +59,8 @@ export function UptimeStrip({ r, now, reach, onShow }: { r: Row; now: number; re
   const text = useDayText()
   const bars = useRef<HTMLDivElement>(null)
   const dayBox = useRef<HTMLDivElement>(null)
+  const focusInDay = useRef(false)
+  const prevDay = useRef<number | null>(null)
   const noteId = useId()
   const asOf = q.data?.asOf ?? now
 
@@ -101,11 +105,26 @@ export function UptimeStrip({ r, now, reach, onShow }: { r: Row; now: number; re
   }
 
   const day = open >= 0 ? days[open] : null
+  const dayEnd = day ? nextDayStart(day.day) : 0
   // At the foot of a column that scrolls, an opened day would land out of sight.
   const opening = day !== null
   useEffect(() => {
     if (opening) dayBox.current?.scrollIntoView({ block: 'nearest' })
   }, [opening])
+  const openDayMs = day?.day ?? null
+  // If the opened day drops off the strip while focus is inside its box (e.g. a refresh past
+  // midnight), the box unmounts without closeUptimeDay(); put focus on the strip's tab stop before
+  // the dialog's focus trap sees it land on the page body.
+  useLayoutEffect(() => {
+    const was = prevDay.current
+    prevDay.current = openDayMs
+    if (was === null || openDayMs !== null) return
+    if (useOpenDay.getState().uuid === uuid && useOpenDay.getState().day === was) useOpenDay.setState({ day: null })
+    if (focusInDay.current) {
+      focusInDay.current = false
+      if (!document.activeElement || document.activeElement === document.body) focusDayBar(bars.current, was)
+    }
+  }, [openDayMs, uuid])
   // The strip is keyed by node: paging on, or closing the drawer, leaves no day open behind it for
   // Esc to close unseen.
   useEffect(() => () => useOpenDay.setState({ uuid: null, day: null }), [])
@@ -148,6 +167,7 @@ export function UptimeStrip({ r, now, reach, onShow }: { r: Row; now: number; re
               <button
                 type="button"
                 className={clsx('ubar', `ub-${d.level}`, sameDay(d.day, now) && 'is-today', i === open && 'is-open')}
+                data-day={d.day}
                 style={i === 0 ? { gridColumnStart: UPTIME_DAYS - days.length + 1 } : undefined}
                 tabIndex={i === stop ? 0 : -1}
                 aria-label={label(d)}
@@ -159,7 +179,16 @@ export function UptimeStrip({ r, now, reach, onShow }: { r: Row; now: number; re
           ))}
         </div>
         {day && (
-          <div ref={dayBox} className="uptime-day" role="group" aria-label={label(day)}>
+          <div
+            ref={dayBox}
+            className="uptime-day"
+            role="group"
+            aria-label={label(day)}
+            onFocus={() => (focusInDay.current = true)}
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) focusInDay.current = false
+            }}
+          >
             <div className="uptime-day-head">
               <b>{text.date(day, now)}</b>
               <b className={`ul-${day.level}`}>{text.level(day)}</b>
@@ -172,7 +201,7 @@ export function UptimeStrip({ r, now, reach, onShow }: { r: Row; now: number; re
                 <button type="button" className="icon-btn" aria-label={t('uptime.next')} aria-disabled={open === days.length - 1} onClick={() => open < days.length - 1 && openDay(open + 1)}>
                   <ChevronRight size={14} aria-hidden="true" />
                 </button>
-                <button type="button" className="icon-btn" aria-label={t('uptime.close')} onClick={() => openDay(null)}>
+                <button type="button" className="icon-btn" aria-label={t('uptime.close')} onClick={closeUptimeDay}>
                   <X size={14} aria-hidden="true" />
                 </button>
               </span>
@@ -183,8 +212,8 @@ export function UptimeStrip({ r, now, reach, onShow }: { r: Row; now: number; re
               {text.offline(day)}
             </p>
             {day.gaps.length > 0 && day.online >= 1 && <p className="dim">{text.gaps(day)}</p>}
-            {day.day + 86_400_000 > reach && (
-              <button type="button" className="uptime-show" onClick={() => onShow(day.day, day.day + 86_400_000, day.gaps[0]?.[0] ?? null)}>
+            {dayEnd > reach && (
+              <button type="button" className="uptime-show" onClick={() => onShow(day.day, dayEnd, day.gaps[0]?.[0] ?? null)}>
                 <ChartCandlestick size={13} aria-hidden="true" />
                 {t('uptime.show')}
               </button>

@@ -2,22 +2,25 @@ import * as Dialog from '@radix-ui/react-dialog'
 import clsx from 'clsx'
 import { ChevronLeft, ChevronRight, LocateFixed, X } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useMatch, useNavigate } from 'react-router'
 import { fitRange, RANGE_SPEC, useAvailableRanges, useClientOps, useConnHistory, useExpiryLeadDays, useHistory, useIsAdmin, useOfflineNotices, type NodeTraffic, type TrafficSum } from '../../lib/api'
 import { buildCandles, buildVolume, inferEvents, isCandle, rangeStats } from '../../lib/candles'
 import { ago, clock, finite, pct, ratio, signed, utcOffset } from '../../lib/format'
+import { isPlainShortcut } from '../../lib/keys'
 import { useIsPhone } from '../../lib/media'
-import type { Row } from '../../lib/model'
+import { useNow, type Row } from '../../lib/model'
 import { usePrefs, type ChartStyle, type Range, type ThemeSettings } from '../../lib/settings'
+import { HOT } from '../../lib/thresholds'
 import { Flag, Segmented, Tick, Tip } from '../primitives'
 import { EventsPanel, InfoPanel, LocationPanel, NetworkPanel, StatBook } from './Panels'
 import { UptimeStrip } from './Uptime'
 import { closeUptimeDay } from './uptimeDay'
 import type { Time } from 'lightweight-charts'
-import { crosshairLabel } from './chartBase'
 import { bucketAt, resetSync, setPin, shareRange, stepTime, useChartSync } from './chartSync'
+import { crosshairLabel } from './chartTime'
+import { LazyBox } from './LazyBox'
 import { KLineChart } from './lazyChart'
 import { LoadPanel } from './LoadPanel'
 import { PingPanel, type PingPick } from './PingPanel'
@@ -37,6 +40,7 @@ const LOOKS: ChartStyle[] = ['candle', 'line']
 const setLook = (chartStyle: ChartStyle) => usePrefs.getState().update({ chartStyle })
 const fmtPct = (v: number) => `${v.toFixed(1)}%`
 const fmtGiB = (v: number) => v.toFixed(v >= 100 ? 1 : 2)
+const gibMinMove = (stats: ReturnType<typeof rangeStats>) => (stats && stats.high >= 100 ? 0.1 : 0.01)
 
 /** Range average and high, beside the current value in a small chart's head. */
 function RangeNote({ stats }: { stats: ReturnType<typeof rangeStats> }) {
@@ -47,6 +51,12 @@ function RangeNote({ stats }: { stats: ReturnType<typeof rangeStats> }) {
       {t('chart.avg')} <b>{fmtGiB(stats.avg)}</b> {t('chart.high')} <b>{fmtGiB(stats.high)}</b>
     </span>
   )
+}
+
+/** "x s ago" on the shared 1 s clock, so only this figure re-renders every second, not the drawer. */
+function LastSeenAgo({ t }: { t: number | null }) {
+  const now = useNow(1000)
+  return <b className="num">{ago(t, now)}</b>
 }
 
 function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, onPing, sub, onSub, onStep }: { r: Row; rows: Row[]; settings: ThemeSettings; traffic: { month?: TrafficSum; total?: TrafficSum }; now: number; picked: Range; onRange: (r: Range) => void; ping: PingPick | null; onPing: (p: PingPick | null) => void; sub: SubPane; onSub: (s: SubPane) => void; onStep: (d: number) => void }) {
@@ -73,9 +83,9 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
   // the previous range's points (kept while the new one loads) would stretch the time axis.
   const connQuery = useConnHistory(uuid, range, settings.refreshSeconds, sub === 'conn')
   const conn = connQuery.data && connQuery.data.range === h?.range ? connQuery.data.points : connQuery.isError ? null : undefined
-  const cpuStats = useMemo(() => rangeStats(cpu), [cpu])
-  const memStats = useMemo(() => rangeStats(mem), [mem])
-  const diskStats = useMemo(() => rangeStats(disk), [disk])
+  const cpuStats = useMemo(() => rangeStats(cpu, h?.interval, h?.end), [cpu, h?.interval, h?.end])
+  const memStats = useMemo(() => rangeStats(mem, h?.interval, h?.end), [mem, h?.interval, h?.end])
+  const diskStats = useMemo(() => rangeStats(disk, h?.interval, h?.end), [disk, h?.interval, h?.end])
 
   const st = r.online ? r.status : undefined
   const memTotal = (st?.ram_total || r.node.mem_total) / GIB || null
@@ -94,6 +104,7 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
   // Relative change is noise when the range opens near zero.
   const changePct = finite(change) && finite(open) && open >= 5 ? (change / open) * 100 : null
   const dir = !r.online ? 'off' : finite(change) ? (change > 0.05 ? 'up' : change < -0.05 ? 'down' : 'flat') : 'flat'
+  const hot = r.online && finite(r.cpu) && r.cpu >= HOT.cpu
   const idx = rows.findIndex((x) => x.node.uuid === uuid)
   const loading = history.isFetching && !h
   // Charts refit when data for a new range (or node) arrives, not when the range is clicked.
@@ -106,7 +117,7 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
   // and pinned where its first offline stretch begins. A range still loading takes the day along
   // and gets it once its data is here; set any earlier, the reset above would clear it.
   const reach = now - RANGE_SPEC[available.ranges[available.ranges.length - 1] ?? range].hours * 3_600_000
-  const pendingDay = useRef<{ from: number; to: number; pin: number | null; range: Range } | null>(null)
+  const pendingDay = useRef<{ uuid: string; from: number; to: number; pin: number | null; range: Range } | null>(null)
   // Pin first: a pin out of view slides each chart's window to it, and lightweight-charts applies a
   // new window late, so the slide would land after the day's window and undo it.
   const applyDay = (d: { from: number; to: number; pin: number | null }) => {
@@ -114,11 +125,14 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
     shareRange('uptime', { from: d.from / 1000, to: d.to / 1000, key: dataKey })
   }
   const showDay = (from: number, to: number, pin: number | null) => {
+    const at = Date.now()
     const hours = (k: Range) => RANGE_SPEC[k].hours
-    const fits = available.ranges.find((k) => now - hours(k) * 3_600_000 <= from) ?? available.ranges[available.ranges.length - 1] ?? range
-    const day = { from, to: Math.min(to, now), pin, range: hours(range) >= hours(fits) ? range : fits }
-    if (day.range === range && h?.range === range) applyDay(day)
-    else {
+    const fits = available.ranges.find((k) => at - hours(k) * 3_600_000 <= from) ?? available.ranges[available.ranges.length - 1] ?? range
+    const day = { uuid, from, to: Math.min(to, at), pin, range: hours(range) >= hours(fits) ? range : fits }
+    if (day.range === range && h?.range === range) {
+      pendingDay.current = null
+      applyDay(day)
+    } else {
       pendingDay.current = day
       if (day.range !== range) onRange(day.range)
     }
@@ -127,14 +141,19 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
   }
   useEffect(() => {
     const day = pendingDay.current
-    if (!day || h?.range !== day.range) return
+    if (!day) return
+    if (day.uuid !== uuid) {
+      pendingDay.current = null
+      return
+    }
+    if (h?.range !== day.range) return
     pendingDay.current = null
     // The charts take in the new range's data over the next frame; a window set in the same tick
     // finds no bars to place it on and is lost to their fit.
     let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(() => applyDay(day))))
     return () => cancelAnimationFrame(frame)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [h?.range, dataKey])
+  }, [uuid, h?.range, dataKey])
 
   // The pinned time, shown once for all charts: a chip in the CPU chart's head, and on phones a bar
   // held at the foot of the screen while the page scrolls (last in the page, so it pushes nothing
@@ -145,8 +164,8 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
   // Compared by CPU bucket: a chart of another span may name the same bucket by another time.
   const away = useChartSync((st) => {
     if (st.time === null || st.pin === null || st.time === st.pin) return false
-    const at = bucketAt(cpuTimes, st.time)
-    return at < 0 || at !== bucketAt(cpuTimes, st.pin)
+    const at = bucketAt(cpuTimes, st.time, h?.interval)
+    return at < 0 || at !== bucketAt(cpuTimes, st.pin, h?.interval)
   })
   // Phones: thin candles are hard to tap exactly, so the bar steps the pin to the next bucket with
   // samples each way (as ←/→ on a chart do), and stops at the ends.
@@ -206,7 +225,7 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
     </>
   )
   const quote = (
-    <div className={clsx('qb-price', dir)}>
+    <div className={clsx('qb-price', dir, hot && 'is-hot')}>
       <span className="qb-label">{r.online ? 'CPU' : t('detail.cpuLast')}</span>
       <b className="num">
         <Tick value={price} threshold={0.5}>{pct(price)}</Tick>
@@ -271,7 +290,7 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
           {book}
           <div className="qb-tools">
             <span className="qb-seen">
-              <span>{t('common.lastSeen')} <b className="num">{ago(r.lastSeen, now)}</b></span>
+              <span>{t('common.lastSeen')} <LastSeenAgo t={r.lastSeen} /></span>
               <small className="num">{r.lastSeen ? `${clock(r.lastSeen)} ${utcOffset(r.lastSeen)}` : '—'}</small>
             </span>
             {nav}
@@ -284,7 +303,6 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
         </header>
       )}
 
-      <Suspense fallback={<div className="detail-grid" aria-busy="true" />}>
       <div className="detail-grid" ref={grid}>
         <div className="detail-main">
           <section className="panel chart-panel chart-main">
@@ -303,14 +321,16 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
                   </Tip>
                 )}
                 <span className="chart-now num">
-                  {t('detail.coverage')} <b>{cpuStats ? `${Math.round(cpuStats.coverage * 100)}%` : '—'}</b>
+                  {t('detail.coverage')} <b>{cpuStats && cpuStats.coverage !== null ? `${Math.round(cpuStats.coverage * 100)}%` : '—'}</b>
                 </span>
                 {/* A reading preference: kept in this browser, and the memory and disk charts follow it. */}
                 <Segmented className="range-tabs look-tabs" value={settings.chartStyle} options={LOOKS} format={(v) => (v === 'line' ? t('common.line') : t('common.candle'))} onChange={setLook} label={t('detail.chartStyle')} />
                 <Segmented className="range-tabs" value={range} options={available.ranges} onChange={onRange} label={t('detail.range')} />
               </div>
             </div>
-            <KLineChart look={settings.chartStyle} marks={marks.cpu} slots={cpu} volume={volume} sub={sub} onSub={onSub} conn={conn} format={fmtPct} percent ma loading={loading} stale={stale} offline={!r.online} label={t('detail.cpuTitle')} rangeKey={dataKey} />
+            <LazyBox kind="chart">
+              <KLineChart look={settings.chartStyle} marks={marks.cpu} slots={cpu} interval={h?.interval} volume={volume} sub={sub} onSub={onSub} conn={conn} format={fmtPct} percent ma loading={loading} stale={stale} offline={!r.online} label={t('detail.cpuTitle')} rangeKey={dataKey} />
+            </LazyBox>
           </section>
 
           <PingPanel uuid={uuid} range={range} refreshSeconds={settings.refreshSeconds} offline={!r.online} pick={ping} onPick={onPing} />
@@ -327,7 +347,9 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
                   <RangeNote stats={memStats} />
                 </span>
               </div>
-              <KLineChart look={settings.chartStyle} marks={marks.mem} slots={mem} format={fmtGiB} loading={loading} stale={stale} offline={!r.online} label={t('detail.memUsed')} rangeKey={dataKey} />
+              <LazyBox kind="chart">
+                <KLineChart look={settings.chartStyle} marks={marks.mem} slots={mem} interval={h?.interval} format={fmtGiB} minMove={gibMinMove(memStats)} loading={loading} stale={stale} offline={!r.online} label={t('detail.memUsed')} rangeKey={dataKey} />
+              </LazyBox>
             </section>
             <section className="panel chart-panel chart-mini">
               <div className="panel-head compact">
@@ -340,7 +362,9 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
                   <RangeNote stats={diskStats} />
                 </span>
               </div>
-              <KLineChart look={settings.chartStyle} slots={disk} format={fmtGiB} loading={loading} stale={stale} offline={!r.online} label={t('detail.diskUsed')} rangeKey={dataKey} />
+              <LazyBox kind="chart">
+                <KLineChart look={settings.chartStyle} slots={disk} interval={h?.interval} format={fmtGiB} minMove={gibMinMove(diskStats)} loading={loading} stale={stale} offline={!r.online} label={t('detail.diskUsed')} rangeKey={dataKey} />
+              </LazyBox>
             </section>
           </div>
 
@@ -359,7 +383,6 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
           <LoadPanel r={r} h={h} look={settings.chartStyle} loading={loading} stale={stale} rangeKey={dataKey} />
         </aside>
       </div>
-      </Suspense>
 
       {pin !== null && (
         <div className="pin-bar" role="group" aria-label={t('chart.pinned', { time: pinText })}>
@@ -384,7 +407,13 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
   )
 }
 
-export function NodeDetail({ rows, order, settings, traffic, now, ready }: { rows: Row[]; order: Row[]; settings: ThemeSettings; traffic: NodeTraffic | undefined; now: number; ready: boolean }) {
+export interface DetailLoadError {
+  message: string
+  retrying: boolean
+  onRetry: () => void
+}
+
+export const NodeDetail = memo(function NodeDetail({ rows, order, settings, traffic, now, ready, loadError }: { rows: Row[]; order: Row[]; settings: ThemeSettings; traffic: NodeTraffic | undefined; now: number; ready: boolean; loadError: DetailLoadError | null }) {
   const { t } = useTranslation()
   const match = useMatch('/instance/:uuid')
   const navigate = useNavigate()
@@ -447,13 +476,15 @@ export function NodeDetail({ rows, order, settings, traffic, now, ready }: { row
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement) return
+      if (!isPlainShortcut(e)) return
       if (e.key === '[') step(-1)
       if (e.key === ']') step(1)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [open, step])
+
+  const failed = !ready ? loadError : null
 
   return (
     <Dialog.Root open={open} onOpenChange={(o) => !o && close()}>
@@ -503,12 +534,20 @@ export function NodeDetail({ rows, order, settings, traffic, now, ready }: { row
                   </div>
                 ) : (
                   <div className="detail-missing">
-                    <Dialog.Title>{ready ? t('detail.missing') : t('common.loading')}</Dialog.Title>
-                    <Dialog.Close asChild>
-                      <button type="button" className="close-btn">
-                        {t('detail.back')} <X size={14} />
-                      </button>
-                    </Dialog.Close>
+                    <Dialog.Title>{failed ? t('app.loadFailed') : ready ? t('detail.missing') : t('common.loading')}</Dialog.Title>
+                    {failed?.message && <p className="dim">{failed.message}</p>}
+                    <div className="detail-missing-actions">
+                      {failed && (
+                        <button type="button" className="tool-btn" onClick={failed.onRetry} disabled={failed.retrying}>
+                          {failed.retrying ? t('common.retrying') : t('common.retry')}
+                        </button>
+                      )}
+                      <Dialog.Close asChild>
+                        <button type="button" className="close-btn">
+                          {t('detail.back')} <X size={14} />
+                        </button>
+                      </Dialog.Close>
+                    </div>
                   </div>
                 )}
               </motion.div>
@@ -518,4 +557,4 @@ export function NodeDetail({ rows, order, settings, traffic, now, ready }: { row
       </AnimatePresence>
     </Dialog.Root>
   )
-}
+})

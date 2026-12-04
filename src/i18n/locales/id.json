@@ -7,6 +7,7 @@
     "loading": "Memuat…",
     "retry": "Coba lagi",
     "retrying": "Mencoba lagi…",
+    "reload": "Muat ulang halaman",
     "close": "Tutup",
     "all": "Semua",
     "candle": "Candle",
@@ -19,6 +20,10 @@
     "minute": "{{m}}m",
     "ago": "{{t}} lalu",
     "agoShort": "{{t}}",
+    "ageSeconds": "{{n}}dtk",
+    "ageMinutes": "{{n}}m",
+    "ageHours": "{{n}}j",
+    "ageDays": "{{n}}h",
     "days_other": "{{count}} hari",
     "hours_other": "{{count}} jam",
     "minutes_other": "{{count}} menit"
@@ -250,7 +255,8 @@
     "current": "Sekarang",
     "facts": "Info node",
     "missing": "Node ini tidak ada atau tidak publik",
-    "back": "Kembali ke daftar"
+    "back": "Kembali ke daftar",
+    "loadFailed": "Tidak dapat memuat tampilan ini"
   },
   "chart": {
     "avg": "Rata",
@@ -275,7 +281,8 @@
     "connFailed": "Gagal memuat jumlah koneksi",
     "noTraffic": "Tidak ada sampel trafik",
     "swap": "Swap",
-    "offline": "Offline · data lampau"
+    "offline": "Offline · data lampau",
+    "readingSep": ", "
   },
   "ping": {
     "title": "Latensi",

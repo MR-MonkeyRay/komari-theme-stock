@@ -49,7 +49,14 @@ export function duration(seconds: number | null | undefined) {
 export function ago(ms: number | null, now: number, short = false) {
   if (ms === null) return '—'
   const t = Math.max(0, Math.floor((now - ms) / 1000))
-  const label = t < 60 ? `${t}s` : t < 3600 ? `${Math.floor(t / 60)}m` : t < 86400 ? `${Math.floor(t / 3600)}h` : `${Math.floor(t / 86400)}d`
+  const label =
+    t < 60
+      ? i18n.t('format.ageSeconds', { n: t })
+      : t < 3600
+        ? i18n.t('format.ageMinutes', { n: Math.floor(t / 60) })
+        : t < 86400
+          ? i18n.t('format.ageHours', { n: Math.floor(t / 3600) })
+          : i18n.t('format.ageDays', { n: Math.floor(t / 86400) })
   return i18n.t(short ? 'format.agoShort' : 'format.ago', { t: label })
 }
 

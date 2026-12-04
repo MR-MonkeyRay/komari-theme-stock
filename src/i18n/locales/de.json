@@ -7,6 +7,7 @@
     "loading": "Lädt…",
     "retry": "Wiederholen",
     "retrying": "Wird wiederholt…",
+    "reload": "Seite neu laden",
     "close": "Schließen",
     "all": "Alle",
     "candle": "Kerzen",
@@ -19,6 +20,10 @@
     "minute": "{{m}} min",
     "ago": "vor {{t}}",
     "agoShort": "{{t}}",
+    "ageSeconds": "{{n}} s",
+    "ageMinutes": "{{n}} min",
+    "ageHours": "{{n}} h",
+    "ageDays": "{{n}} T",
     "days_one": "{{count}} Tag",
     "days_other": "{{count}} Tage",
     "hours_one": "{{count}} Stunde",
@@ -264,7 +269,8 @@
     "current": "Aktuell",
     "facts": "Knotendaten",
     "missing": "Dieser Knoten existiert nicht oder ist nicht öffentlich",
-    "back": "Zurück zur Liste"
+    "back": "Zurück zur Liste",
+    "loadFailed": "Ansicht konnte nicht geladen werden"
   },
   "chart": {
     "avg": "Ø",
@@ -289,7 +295,8 @@
     "connFailed": "Verbindungsanzahl konnte nicht geladen werden",
     "noTraffic": "Keine Trafficdaten",
     "swap": "Swap",
-    "offline": "Offline · historische Daten"
+    "offline": "Offline · historische Daten",
+    "readingSep": ", "
   },
   "ping": {
     "title": "Netzwerklatenz",

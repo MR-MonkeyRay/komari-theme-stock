@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module'
-import { getMapJSON } from 'dotted-map'
+import DottedMap from 'dotted-map'
 import type { Plugin } from 'vite'
 import type { Countries } from 'world-countries'
 
@@ -7,11 +7,13 @@ const countries = createRequire(import.meta.url)('world-countries/countries.json
 
 // Build-time extraction from world-countries (1.4 MB JSON) and dotted-map,
 // so the bundle only carries what the theme actually reads.
-//   virtual:geo/countries -> { [ISO2]: [continent, lat, lng] } (names come from Intl.DisplayNames)
-//   virtual:geo/world-map -> precomputed dotted-map grid (lazy loaded by the map panel)
+//   virtual:geo/countries -> { [ISO2]: continent } (names come from Intl.DisplayNames)
+//   virtual:geo/world-map -> precomputed dotted-map SVG and per-country pins (lazy loaded by the map panel)
 
 const COUNTRIES_ID = 'virtual:geo/countries'
 const MAP_ID = 'virtual:geo/world-map'
+
+const round = (n: number) => Math.round(n * 1000) / 1000
 
 function continentOf(region: string, subregion: string): string {
   switch (region) {
@@ -40,13 +42,24 @@ export function geoPlugin(): Plugin {
     },
     load(id) {
       if (id === '\0' + COUNTRIES_ID) {
-        const table: Record<string, [string, number, number]> = {}
-        for (const c of countries) table[c.cca2] = [continentOf(c.region, c.subregion), c.latlng[0], c.latlng[1]]
+        const table: Record<string, string> = {}
+        for (const c of countries) table[c.cca2] = continentOf(c.region, c.subregion)
         return `export default ${JSON.stringify(table)}`
       }
       if (id === '\0' + MAP_ID) {
-        const json = getMapJSON({ height: 46, grid: 'diagonal' })
-        return `export default ${JSON.stringify(json)}`
+        const map = new DottedMap({ height: 46, grid: 'diagonal' })
+        const svg = map
+          .getSVG({ shape: 'circle', radius: 0.24, color: 'currentColor', backgroundColor: 'transparent' })
+          .replace('<svg ', '<svg aria-hidden="true" preserveAspectRatio="xMidYMid meet" ')
+        const { width, height } = map.image
+        const pins: Record<string, [number, number]> = {}
+        for (const c of countries) {
+          const [lat, lng] = c.latlng ?? []
+          if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue
+          const pin = map.getPin({ lat, lng })
+          if (pin) pins[c.cca2] = [round(pin.x), round(pin.y)]
+        }
+        return `export default ${JSON.stringify({ svg, width, height, pins })}`
       }
     },
   }

@@ -7,6 +7,7 @@
     "loading": "Chargement…",
     "retry": "Réessayer",
     "retrying": "Nouvelle tentative…",
+    "reload": "Recharger la page",
     "close": "Fermer",
     "all": "Tous",
     "candle": "Bougies",
@@ -19,6 +20,10 @@
     "minute": "{{m}} min",
     "ago": "il y a {{t}}",
     "agoShort": "{{t}}",
+    "ageSeconds": "{{n}} s",
+    "ageMinutes": "{{n}} min",
+    "ageHours": "{{n}} h",
+    "ageDays": "{{n}} j",
     "days_one": "{{count}} jour",
     "days_other": "{{count}} jours",
     "hours_one": "{{count}} heure",
@@ -264,7 +269,8 @@
     "current": "Actuel",
     "facts": "Infos du nœud",
     "missing": "Ce nœud n'existe pas ou n'est pas public",
-    "back": "Retour à la liste"
+    "back": "Retour à la liste",
+    "loadFailed": "Impossible de charger cette vue"
   },
   "chart": {
     "avg": "Moy",
@@ -289,7 +295,8 @@
     "connFailed": "Impossible de charger le nombre de connexions",
     "noTraffic": "Aucun échantillon de trafic",
     "swap": "Swap",
-    "offline": "Hors ligne · données passées"
+    "offline": "Hors ligne · données passées",
+    "readingSep": ", "
   },
   "ping": {
     "title": "Latence",
