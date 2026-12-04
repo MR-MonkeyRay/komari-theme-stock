@@ -38,7 +38,7 @@ export function Tags({ tags, max }: { tags: string; max?: number }) {
       <span className="tags">
         {shown.map((t) => (
           <span key={t.text} className={clsx('tag', t.color && 'tag-colored')} style={t.color && TAG_COLORS[t.color] ? ({ '--tag': TAG_COLORS[t.color] } as React.CSSProperties) : undefined}>
-            {t.text}
+            <span className="tag-text">{t.text}</span>
           </span>
         ))}
         {max && list.length > max && <span className="tag tag-more">+{list.length - max}</span>}

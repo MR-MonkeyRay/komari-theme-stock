@@ -749,6 +749,12 @@ button.th:hover .th-help {
   border-radius: var(--radius-sm);
   white-space: nowrap;
 }
+.tag-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .tag-colored {
   color: var(--tag);
   background: color-mix(in srgb, var(--tag) 12%, transparent);
@@ -756,6 +762,14 @@ button.th:hover .th-help {
 }
 .tag-more {
   color: var(--text-3);
+}
+/* Let board tags shrink and ellipsize so a long one does not clip the +N count. */
+.c-tags .tag {
+  min-width: 0;
+  flex-shrink: 1;
+}
+.c-tags .tag-more {
+  flex: none;
 }
 
 .c-seen {
