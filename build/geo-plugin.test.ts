@@ -6,7 +6,8 @@ const plugin = geoPlugin()
 function loadVirtual<T>(id: string): T {
   const hook = typeof plugin.load === 'function' ? plugin.load : plugin.load?.handler
   if (!hook) throw new Error('geoPlugin missing load hook')
-  const out = hook.call({} as never, '\0' + id)
+  const rawId = '\0' + id
+  const out = hook.call({} as never, rawId, { rawId, attributes: {} })
   if (typeof out !== 'string' || !out.startsWith('export default ')) {
     throw new Error(`unexpected module output for ${id}`)
   }
