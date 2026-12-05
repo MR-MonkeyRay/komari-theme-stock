@@ -51,6 +51,28 @@ After either method, select **Set as Active Theme** on the **Komari Theme Stock*
 - **Availability and traffic:** Daily availability is estimated from hourly report counts for up to 30 days, subject to Komari’s data retention. Traffic totals that cover only part of the requested period are marked with their start date.
 - **Billing privacy:** The theme only shows billing details to signed-in viewers, but Komari’s public node API can still return prices for public nodes. Leave prices unset if they must stay private on a public site.
 
+## Deployment tips
+
+If you run Komari behind a reverse proxy, make sure `text/javascript` and `image/svg+xml` are included in your compression types (many default nginx configs only list `application/javascript`, leaving the theme’s JS bundle and flag SVGs uncompressed). Komari also serves theme assets without cache headers, so giving the content-hashed files under `/assets/` (`name-<8-char hash>.ext`) a long immutable cache avoids redownloading them on every visit.
+
+For nginx, set `gzip_types` at the `http` or `server` level and add a location for hashed assets reusing your existing `proxy_pass`:
+
+```nginx
+# At http or server level
+gzip on;
+gzip_types text/plain text/css text/javascript application/javascript application/json image/svg+xml;
+
+# Inside your server block
+location ~* ^/assets/.+-[A-Za-z0-9_-]{8}\.(js|css|woff2|svg)$ {
+    proxy_pass http://127.0.0.1:25774; # reuse your existing Komari upstream
+    add_header Cache-Control "public, max-age=31536000, immutable";
+}
+```
+
+Note that `add_header` inside a `location` block replaces any `add_header` directives inherited from outer levels, so repeat any site-wide headers (such as HSTS) there if you use them.
+
+If you place a CDN in front of Komari, check that `text/javascript` is enabled in its compression list.
+
 ## Local development
 
 Use Node.js 26, as in [CI](./.github/workflows/ci.yml). From the repository root:
