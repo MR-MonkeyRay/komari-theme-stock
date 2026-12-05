@@ -437,5 +437,12 @@
   },
   "spark": {
     "empty": "Keine Meldungen in der letzten Stunde"
+  },
+  "crash": {
+    "app": "Diese Seite konnte nicht angezeigt werden",
+    "board": "Die Knotenliste konnte nicht angezeigt werden",
+    "drawer": "Die Knotendetails konnten nicht angezeigt werden",
+    "hint": "Erneut versuchen oder Seite neu laden.",
+    "sectionHint": "Der Rest der Seite bleibt nutzbar. Erneut versuchen oder Seite neu laden."
   }
 }

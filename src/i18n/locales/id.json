@@ -418,5 +418,12 @@
   },
   "spark": {
     "empty": "Tidak ada laporan dalam 1 jam terakhir"
+  },
+  "crash": {
+    "app": "Tidak dapat menampilkan halaman ini",
+    "board": "Tidak dapat menampilkan daftar node",
+    "drawer": "Tidak dapat menampilkan detail node",
+    "hint": "Coba lagi atau muat ulang halaman.",
+    "sectionHint": "Bagian halaman lainnya tetap dapat digunakan. Coba lagi atau muat ulang halaman."
   }
 }

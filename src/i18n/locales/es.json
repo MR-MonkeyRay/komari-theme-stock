@@ -437,5 +437,12 @@
   },
   "spark": {
     "empty": "Sin reportes en la última hora"
+  },
+  "crash": {
+    "app": "No se pudo mostrar esta página",
+    "board": "No se pudo mostrar la lista de nodos",
+    "drawer": "No se pudieron mostrar los detalles del nodo",
+    "hint": "Vuelve a intentarlo o recarga la página.",
+    "sectionHint": "El resto de la página sigue funcionando. Vuelve a intentarlo o recarga la página."
   }
 }

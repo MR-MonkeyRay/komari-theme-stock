@@ -437,5 +437,12 @@
   },
   "spark": {
     "empty": "Aucun signal au cours de la dernière heure"
+  },
+  "crash": {
+    "app": "Impossible d'afficher cette page",
+    "board": "Impossible d'afficher la liste des nœuds",
+    "drawer": "Impossible d'afficher les détails du nœud",
+    "hint": "Réessayez ou rechargez la page.",
+    "sectionHint": "Le reste de la page reste utilisable. Réessayez ou rechargez la page."
   }
 }

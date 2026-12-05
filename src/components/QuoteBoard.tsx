@@ -2,7 +2,7 @@ import * as Popover from '@radix-ui/react-popover'
 import * as RadioGroup from '@radix-ui/react-radio-group'
 import clsx from 'clsx'
 import { ArrowDownUp, Check, ChevronRight, CircleQuestionMark, Eye, EyeOff, Search, X } from 'lucide-react'
-import { motion } from 'motion/react'
+import { m } from 'motion/react'
 import { createContext, memo, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type UIEvent } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import type { NodeTraffic, Sparks, TrafficSum } from '../lib/api'
@@ -136,7 +136,7 @@ const QuoteRow = memo(function QuoteRow({ r, x, showSpark, rank }: { r: Row; x: 
     // Only a sorted board reorders. Layout tracking would measure every row on every data refresh;
     // with the rank as its dependency it measures a row only when its place changes (rows are of
     // equal height, so a row that keeps its rank keeps its position).
-    <motion.div layout={rank !== null ? 'position' : false} layoutDependency={rank} transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }} className="row-wrap">
+    <m.div layout={rank !== null ? 'position' : false} layoutDependency={rank} transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }} className="row-wrap">
       {/* A button that opens the node's drawer (the board's list handles the click, see onRowClick). */}
       <button type="button" aria-haspopup="dialog" className={clsx('qrow', !r.online && 'is-off')} data-uuid={r.node.uuid} aria-label={t(r.node.hidden ? 'board.rowHidden' : 'board.row', { name: r.node.name, region: r.region.name, state: r.online ? t('common.online') : t('common.offline') })}>
         <span className="c-name">
@@ -185,7 +185,7 @@ const QuoteRow = memo(function QuoteRow({ r, x, showSpark, rank }: { r: Row; x: 
           <ChevronRight className="row-arrow" size={14} aria-hidden="true" />
         </span>
       </button>
-    </motion.div>
+    </m.div>
   )
 })
 
@@ -403,7 +403,7 @@ export const QuoteBoard = memo(function QuoteBoard({ rows, view, paused, onHold,
         <RadioGroup.Root className="tabs" value={filter} onValueChange={(group) => setBoard({ group })} orientation="horizontal" loop aria-label={t('board.groupTabs')}>
           {[{ key: ALL_GROUPS, label: t('common.all'), n: rows.length }, ...allGroups.map((g) => ({ key: g.key, label: g.label, n: g.rows.length }))].map((tab) => (
             <RadioGroup.Item key={tab.key} value={tab.key} className="tab">
-              {filter === tab.key && <motion.span layoutId="tab-pill" className="tab-pill" transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }} />}
+              {filter === tab.key && <m.span layoutId="tab-pill" className="tab-pill" transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }} />}
               <span className="tab-text">{tab.label}</span>
               <span className="tab-n num">{tab.n}</span>
             </RadioGroup.Item>

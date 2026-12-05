@@ -20,8 +20,17 @@ export function resolveTheme(a: Appearance): 'light' | 'dark' {
   return a === 'system' ? (media?.matches ? 'dark' : 'light') : a
 }
 
+// Matches --bg-app in src/styles/tokens.css (also the top bar's color) and index.html's pre-paint script.
+export const THEME_COLORS: Record<'dark' | 'light', string> = {
+  dark: '#08090c',
+  light: '#eceff4',
+}
+
 function apply(a: Appearance) {
-  document.documentElement.dataset.theme = resolveTheme(a)
+  const theme = resolveTheme(a)
+  document.documentElement.dataset.theme = theme
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+  if (meta) meta.content = THEME_COLORS[theme]
 }
 
 export function useAppearance() {
