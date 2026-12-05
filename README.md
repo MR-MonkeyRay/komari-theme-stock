@@ -46,7 +46,7 @@ After either method, select **Set as Active Theme** on the **Komari Theme Stock*
 
 ## Settings and metric definitions
 
-- **Site settings:** Choose whether to group nodes by continent (the default), by Komari group, or not at all. Visitors can set the language, switch between light and dark appearance, and choose candlestick or line charts. Visitor preferences are stored in the current browser.
+- **Site and visitor settings:** In Komari’s theme settings, administrators can choose how nodes are grouped (by continent by default, by Komari group, or not at all) and set site-wide defaults for rise/fall colors, chart type (candlestick or line), default time range, and live refresh interval. Visitors can override display preferences, switch language, and choose light or dark appearance; visitor choices are stored in the current browser and reset back to the site defaults.
 - **High load:** An online node counts as high-load at CPU usage of at least 80% or memory usage of at least 90%. This count does not use the one-minute system load value.
 - **Availability and traffic:** Daily availability is estimated from hourly report counts for up to 30 days, subject to Komari’s data retention. Traffic totals that cover only part of the requested period are marked with their start date.
 - **Billing privacy:** The theme only shows billing details to signed-in viewers, but Komari’s public node API can still return prices for public nodes. Leave prices unset if they must stay private on a public site.

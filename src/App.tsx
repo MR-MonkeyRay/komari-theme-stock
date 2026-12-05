@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMatch } from 'react-router'
 import { sessionState, useExpiryLeadDays, useLatestStatus, useMe, useMetricDefinitions, useNodes, usePublicSettings, useSessionSync, useSparklines, useTraffic, type TrafficSum } from './lib/api'
@@ -6,8 +6,7 @@ import { useAppearance } from './lib/appearance'
 import { isPlainShortcut } from './lib/keys'
 import { buildRows, connState, useHeld, useNow } from './lib/model'
 import { isAuthDenied } from './lib/rpc'
-import { useShallow } from 'zustand/react/shallow'
-import { readSiteSettings, usePrefs, type ThemeSettings } from './lib/settings'
+import { readSiteSettings, resolvePrefs, usePrefs, type ThemeSettings } from './lib/settings'
 import { IndexStrip, StatusBar, TopBar } from './components/Chrome'
 import { bulletins, summarize } from './lib/market'
 import { boardView, useBoardQuery, useHeldOrder, type Quick } from './lib/board'
@@ -19,9 +18,13 @@ export default function App() {
   const lang = i18n.language
   const [appearance, setAppearance] = useAppearance()
   const pub = usePublicSettings()
+  // Wait for the first /api/public response (or its first failure, so a broken endpoint never
+  // blocks the page) before showing rows or opening the drawer, so the site's default color
+  // convention and grouping never flash with built-in defaults first.
+  const pubReady = !pub.isPending || pub.failureCount > 0
   const site = useMemo(() => readSiteSettings(pub.data), [pub.data])
-  const prefs = usePrefs(useShallow(({ redUp, showSparkline, refreshSeconds, defaultRange, showEvents, chartStyle }) => ({ redUp, showSparkline, refreshSeconds, defaultRange, showEvents, chartStyle })))
-  const settings: ThemeSettings = useMemo(() => ({ ...site, ...prefs }), [site, prefs])
+  const overrides = usePrefs((s) => s.overrides)
+  const settings: ThemeSettings = useMemo(() => ({ ...site, ...resolvePrefs(overrides, site) }), [site, overrides])
   const nodes = useNodes()
   const status = useLatestStatus(settings.refreshSeconds)
   const defs = useMetricDefinitions()
@@ -35,7 +38,7 @@ export default function App() {
   // the ticker keep what they showed, and only the drawer's own data keeps refreshing.
   const detailOpen = !!useMatch('/instance/:uuid')
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.dataset.convention = settings.redUp ? 'red-up' : 'green-up'
   }, [settings.redUp])
 
@@ -56,7 +59,7 @@ export default function App() {
   // Wait for the first live status before building rows so nodes never flash as all offline before
   // it arrives. A later refetch failure keeps the last data, so this stays true.
   const statusKnown = status.data !== undefined
-  const rows = useMemo(() => (statusKnown ? buildRows(shownNodes, status.data, lang) : []), [statusKnown, shownNodes, status.data, lang])
+  const rows = useMemo(() => (statusKnown && pubReady ? buildRows(shownNodes, status.data, lang) : []), [statusKnown, pubReady, shownNodes, status.data, lang])
   // If the node list beats getMe on an admin's first load and already carries hidden nodes, wait
   // for getMe so sparklines and traffic fire once with the full list instead of twice.
   const waitMe = me.isPending && !!nodeList?.some((n) => n.hidden)
@@ -122,12 +125,12 @@ export default function App() {
   // off `errorUpdateCount` keeps the error panel steady instead of flapping back to skeletons on
   // every automatic retry of `useLatestStatus`.
   const statusFailed = !statusKnown && status.errorUpdateCount > 0
-  const loading = nodes.isLoading || (!statusKnown && !statusFailed)
+  const loading = !pubReady || nodes.isLoading || (!statusKnown && !statusFailed)
   const loadError = nodes.isError ? nodes : statusFailed ? status : null
   const loadErrorMsg = nodes.isError ? (nodes.error as Error)?.message : status.error?.message || status.failureReason?.message
 
   const denied = nodesDenied || isAuthDenied(nodes.error)
-  const detailReady = (nodeList !== undefined && statusKnown) || denied
+  const detailReady = (pubReady && nodeList !== undefined && statusKnown) || denied
   // Same errorUpdateCount guard as statusFailed above so retries keep the drawer out of "loading".
   const nodesFailed = nodeList === undefined && !denied && nodes.errorUpdateCount > 0
   const statusDetailFailed = statusFailed && !isAuthDenied(status.error)
