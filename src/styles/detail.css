@@ -941,6 +941,12 @@
   color: var(--text-3);
   white-space: nowrap;
 }
+/* From when a partial traffic sum counts. */
+.fact-since {
+  margin-left: 6px;
+  font-size: 10px;
+  font-weight: 500;
+}
 .fact dd {
   display: flex;
   justify-content: flex-end;

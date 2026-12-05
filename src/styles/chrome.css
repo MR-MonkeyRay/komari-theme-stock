@@ -448,6 +448,22 @@ button.ix.is-on,
   color: var(--text-3);
   white-space: nowrap;
 }
+/* A label with a date after it (a partial month): the label gives way first, so the date shows. */
+.ix-label.has-since {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.ix-label.has-since > :is(.ix-long, .ix-short) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ix-since {
+  flex: none;
+  font-size: 10px;
+  font-weight: 500;
+}
 .ix-value {
   display: flex;
   align-items: baseline;
@@ -484,13 +500,10 @@ button.ix.is-on,
 .ix-traffic .ix-arrow {
   color: var(--text-3);
 }
-/* This month's traffic only partly counted (older data past retention): amber arrows, as on the
-   board; the tooltip says from when. */
+/* This month's traffic only partly counted (older data past retention): its label says from
+   when, its hint why. */
 .ix-traffic.is-partial {
   cursor: help;
-}
-.ix-traffic.is-partial .ix-value .ix-arrow {
-  color: var(--warn);
 }
 .ix-sep {
   color: var(--text-4);
@@ -512,8 +525,8 @@ button.ix.is-on,
   color: var(--net-down);
 }
 /* Phones only: short labels. This month's traffic uses its short label at every width and marks
-   its values with arrows in place of the label's ↑ / ↓, so a partial month can turn them amber;
-   the full label stays for screen readers. */
+   its values with arrows in place of the label's ↑ / ↓, like the rates beside it; the full label
+   stays for screen readers. */
 .ix-short {
   display: none;
 }

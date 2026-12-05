@@ -63,15 +63,16 @@ const HEAD: { key: SortKey | null; col: 'name' | 'state' | 'cpu' | 'ram' | 'disk
   { key: 'seen', col: 'seen', cls: 'c-seen' },
 ]
 
-/** A traffic sum; one that only covers part of its period (older data past retention) turns its
- * arrows amber and its hint says from when it counts. The cell sits in the row's button, so it cannot
- * take focus or a tap of its own: the column's hint (sort button) says the same for the keyboard. */
+/** A traffic sum; for one that only covers part of its period (older data past retention), the
+ * hint says from when it counts. The cell itself is not marked: the whole column shares that day,
+ * so its header says it once (an amber ?, and the date in its hint, which the keyboard reaches;
+ * the cell sits in the row's button and cannot take focus or a tap of its own). */
 function TrafficCell({ cls, label, v }: { cls: string; label: string; v: TrafficSum | undefined }) {
   const { t } = useTranslation()
   const partial = v?.since != null
   return (
     <Tip content={partial ? t('board.partialSince', { date: monthDay(v.since!) }) : undefined}>
-      <span className={clsx(cls, partial && 'is-partial')}>
+      <span className={cls}>
         <span className="m-label">{label}</span>
         <Pair up={v?.up} down={v?.down} byUnit byMagnitude />
       </span>
@@ -318,13 +319,15 @@ export const QuoteBoard = memo(function QuoteBoard({ rows, view, paused, onHold,
   const cols = clsx('board', !showSpark && 'no-spark')
   const hintId = useId()
   // Komari's retention is one window for the whole site, so a column's partial sums all count from
-  // the same day, which its hint names.
+  // the same day (true of every row: a node added later has nothing older anyway). The header says
+  // it once, an amber ? and the date in its hint, in place of a mark on every cell.
   const partialFrom = useMemo(() => {
     const first = (sums: Map<string, TrafficSum> | undefined) => [...(sums?.values() ?? [])].find((v) => v.since != null)?.since ?? null
     return { month: first(x.traffic?.month), total: first(x.traffic?.total) }
   }, [x.traffic])
+  const fromOf = (h: (typeof HEAD)[number]) => (h.key === 'month' || h.key === 'total' ? partialFrom[h.key] : null)
   const hintOf = (h: (typeof HEAD)[number]) => {
-    const from = h.key === 'month' || h.key === 'total' ? partialFrom[h.key] : null
+    const from = fromOf(h)
     if (from !== null && h.hintFrom) return t(h.hintFrom, { date: monthDay(from) })
     return h.hint ? t(h.hint) : undefined
   }
@@ -437,7 +440,7 @@ export const QuoteBoard = memo(function QuoteBoard({ rows, view, paused, onHold,
                   {h.trail && showSpark && <small className="th-sub">1h</small>}
                   {h.hint && (
                     <>
-                      <CircleQuestionMark className="th-help" size={11} strokeWidth={2} aria-hidden="true" />
+                      <CircleQuestionMark className={clsx('th-help', fromOf(h) !== null && 'is-partial')} size={11} strokeWidth={2} aria-hidden="true" />
                       <span id={`${hintId}-${h.col}`} hidden>
                         {hintOf(h)}
                       </span>

@@ -98,13 +98,21 @@ function trafficUsed(type: string, up: number, down: number) {
   }
 }
 
-/** A traffic sum; one that only covers part of its period is marked, and its hint (hover, focus or a
- * tap) says from when it counts. */
+/** A traffic sum; one that only covers part of its period says from when it counts beside its label,
+ * and why in its hint (hover, focus or a tap). */
 function TrafficFact({ k, v }: { k: string; v: TrafficSum | undefined }) {
   const { t } = useTranslation()
   const partial = v?.since != null
+  const label = partial ? (
+    <>
+      {k}
+      <small className="fact-since">{t('board.sinceShort', { date: monthDay(v.since!) })}</small>
+    </>
+  ) : (
+    k
+  )
   return (
-    <Fact k={k} wide className={clsx(partial && 'is-partial')}>
+    <Fact k={label} wide>
       <Tip tap content={partial ? t('board.partialSince', { date: monthDay(v.since!) }) : undefined}>
         <span className={clsx('traffic-fact', partial && 'has-hint')} tabIndex={partial ? 0 : undefined}>
           <Pair up={v?.up} down={v?.down} byUnit byMagnitude />

@@ -207,14 +207,16 @@ function LiveSize({ bytes, rate = false }: { bytes: number | null; rate?: boolea
   )
 }
 
-/** A cell's label: in full, and on phones a short one (the full one stays for screen readers). */
-function IxLabel({ text, short }: { text: string; short: string }) {
+/** A cell's label: in full, and on phones a short one (the full one stays for screen readers).
+ * `since` follows it in small type: from when a partial figure counts. */
+function IxLabel({ text, short, since }: { text: string; short: string; since?: string }) {
   return (
-    <span className="ix-label">
+    <span className={clsx('ix-label', since && 'has-since')}>
       <span className="ix-long">{text}</span>
       <span className="ix-short" aria-hidden="true">
         {short}
       </span>
+      {since && <small className="ix-since">{since}</small>}
     </span>
   )
 }
@@ -303,7 +305,7 @@ export const IndexStrip = memo(function IndexStrip({ m, loading, quick, onQuick 
       {/* A partial month says from when it counts in its hint, which a tap or the keyboard opens too. */}
       <Tip tap content={m.traffic?.since != null ? t('board.partialSince', { date: monthDay(m.traffic.since) }) : undefined}>
         <div className={clsx('ix ix-traffic', m.traffic?.since != null && 'is-partial')} tabIndex={m.traffic?.since != null ? 0 : undefined}>
-          <IxLabel text={t('index.trafficMonth')} short={t('index.trafficMonthShort')} />
+          <IxLabel text={t('index.trafficMonth')} short={t('index.trafficMonthShort')} since={m.traffic?.since != null ? t('board.sinceShort', { date: monthDay(m.traffic.since) }) : undefined} />
           <span className="ix-value num ix-small">
             {m.traffic ? (
               <>
