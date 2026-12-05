@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { RpcError, fetchJson, isAuthDenied, isPermanent, lastLatency, rpc, rpcBatch } from './rpc'
+import { MIN_KOMARI_VERSION, RpcError, describeLoadError, fetchJson, isAuthDenied, isMethodNotFound, isPermanent, lastLatency, rpc, rpcBatch } from './rpc'
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -496,5 +496,42 @@ describe('isAuthDenied', () => {
     expect(isAuthDenied({ code: 401, message: 'fake' })).toBe(false)
     expect(isAuthDenied(null)).toBe(false)
     expect(isAuthDenied(undefined)).toBe(false)
+  })
+})
+
+describe('isMethodNotFound', () => {
+  it('returns true only for RpcError with code -32601', () => {
+    expect(isMethodNotFound(new RpcError(-32601, 'Method not found'))).toBe(true)
+    expect(isMethodNotFound(new RpcError(-32602, 'Invalid params'))).toBe(false)
+    expect(isMethodNotFound(new RpcError(404, 'HTTP 404'))).toBe(false)
+    expect(isMethodNotFound(new Error('Method not found'))).toBe(false)
+    expect(isMethodNotFound({ code: -32601, message: 'Method not found' })).toBe(false)
+    expect(isMethodNotFound(null)).toBe(false)
+  })
+})
+
+describe('describeLoadError', () => {
+  const notice = (version: string) => `Requires Komari ${version}+`
+
+  it('replaces -32601 with the minimum-version notice and keeps the raw message as secondary detail', () => {
+    expect(describeLoadError(new RpcError(-32601, 'Method not found: public:getNodesInformation'), notice)).toEqual({
+      message: `Requires Komari ${MIN_KOMARI_VERSION}+`,
+      detail: 'Method not found: public:getNodesInformation',
+    })
+  })
+
+  it('omits secondary detail when a -32601 error has a blank message', () => {
+    expect(describeLoadError(new RpcError(-32601, '   '), notice)).toEqual({
+      message: `Requires Komari ${MIN_KOMARI_VERSION}+`,
+      detail: null,
+    })
+  })
+
+  it('passes non-32601 errors through unchanged without invoking the version notice', () => {
+    const spy = vi.fn(notice)
+    expect(describeLoadError(new RpcError(502, 'HTTP 502'), spy)).toEqual({ message: 'HTTP 502', detail: null })
+    expect(describeLoadError(new Error('network down'), spy)).toEqual({ message: 'network down', detail: null })
+    expect(describeLoadError(null, spy)).toEqual({ message: '', detail: null })
+    expect(spy).not.toHaveBeenCalled()
   })
 })

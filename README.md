@@ -16,7 +16,7 @@
 
 ## Quick Install
 
-You need an existing Komari instance and administrator access. For a useful dashboard on first launch, have at least one node reporting to Komari.
+You need an existing Komari 1.4.3 or newer instance and administrator access. For a useful dashboard on first launch, have at least one node reporting to Komari.
 
 ### Import from GitHub (recommended)
 

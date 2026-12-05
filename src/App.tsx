@@ -5,7 +5,7 @@ import { sessionState, useExpiryLeadDays, useLatestStatus, useMe, useMetricDefin
 import { useAppearance } from './lib/appearance'
 import { isPlainShortcut } from './lib/keys'
 import { buildRows, connState, useHeld, useNow } from './lib/model'
-import { isAuthDenied } from './lib/rpc'
+import { describeLoadError, isAuthDenied } from './lib/rpc'
 import { readSiteSettings, resolvePrefs, usePrefs, type ThemeSettings } from './lib/settings'
 import { IndexStrip, StatusBar, TopBar } from './components/Chrome'
 import { bulletins, summarize } from './lib/market'
@@ -127,7 +127,9 @@ export default function App() {
   const statusFailed = !statusKnown && status.errorUpdateCount > 0
   const loading = !pubReady || nodes.isLoading || (!statusKnown && !statusFailed)
   const loadError = nodes.isError ? nodes : statusFailed ? status : null
-  const loadErrorMsg = nodes.isError ? (nodes.error as Error)?.message : status.error?.message || status.failureReason?.message
+  const loadErrorObj = nodes.isError ? nodes.error : (status.error ?? status.failureReason)
+  const versionNotice = useCallback((version: string) => t('app.komariTooOld', { version }), [t])
+  const loadCopy = describeLoadError(loadErrorObj, versionNotice)
 
   const denied = nodesDenied || isAuthDenied(nodes.error)
   const detailReady = (pubReady && nodeList !== undefined && statusKnown) || denied
@@ -139,17 +141,16 @@ export default function App() {
     if (nodesFailed) void refetchNodes()
     if (statusDetailFailed) void refetchStatus()
   }, [nodesFailed, statusDetailFailed, refetchNodes, refetchStatus])
-  const detailError: DetailLoadError | null = useMemo(
-    () =>
-      !detailReady && (nodesFailed || statusDetailFailed)
-        ? {
-            message: (nodesFailed ? (nodes.error ?? nodes.failureReason) : (status.error ?? status.failureReason))?.message ?? '',
-            retrying: (nodesFailed && nodes.isFetching) || (statusDetailFailed && status.isFetching),
-            onRetry: retryDetail,
-          }
-        : null,
-    [detailReady, nodesFailed, statusDetailFailed, nodes.error, nodes.failureReason, status.error, status.failureReason, nodes.isFetching, status.isFetching, retryDetail],
-  )
+  const detailErrorObj = nodesFailed ? (nodes.error ?? nodes.failureReason) : (status.error ?? status.failureReason)
+  const detailError: DetailLoadError | null = useMemo(() => {
+    if (detailReady || (!nodesFailed && !statusDetailFailed)) return null
+    const copy = describeLoadError(detailErrorObj, versionNotice)
+    return {
+      message: copy.detail ? `${copy.message} (${copy.detail})` : copy.message,
+      retrying: (nodesFailed && nodes.isFetching) || (statusDetailFailed && status.isFetching),
+      onRetry: retryDetail,
+    }
+  }, [detailReady, nodesFailed, statusDetailFailed, detailErrorObj, versionNotice, nodes.isFetching, status.isFetching, retryDetail])
 
   return (
     <>
@@ -159,7 +160,12 @@ export default function App() {
         {loadError ? (
           <section className="panel error-panel">
             <h1>{t('app.loadFailed')}</h1>
-            <p className="dim">{loadErrorMsg || t('app.loadFailedHint')}</p>
+            <p className="dim">{loadCopy.message || t('app.loadFailedHint')}</p>
+            {loadCopy.detail && (
+              <p className="dim">
+                <small>{loadCopy.detail}</small>
+              </p>
+            )}
             <div className="error-actions">
               <button type="button" className="tool-btn" onClick={() => void loadError.refetch()} disabled={loadError.isFetching}>
                 {loadError.isFetching ? t('common.retrying') : t('common.retry')}

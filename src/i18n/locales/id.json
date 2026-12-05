@@ -31,6 +31,7 @@
   "app": {
     "loadFailed": "Tidak dapat memuat node",
     "loadFailedHint": "Periksa apakah backend Komari dapat dijangkau, atau apakah situs sedang dalam mode privat.",
+    "komariTooOld": "Tema ini memerlukan Komari {{version}} atau yang lebih baru.",
     "loginToView": "Masuk untuk melihat"
   },
   "top": {
