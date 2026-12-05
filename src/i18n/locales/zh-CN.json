@@ -145,8 +145,10 @@
       "net": "网络 ↑/↓",
       "trafficMonth": "本月流量",
       "trafficTotal": "累计流量",
-      "trafficMonthHint": "月初至今的上下行流量。橙色表示统计不全，仅计保留期内的数据。",
-      "trafficTotalHint": "节点加入 Komari 以来的上下行流量。橙色表示统计不全，仅计保留期内的数据。",
+      "trafficMonthHint": "月初至今的上下行流量。橙色虚线下划线表示统计不全，仅计保留期内的数据。",
+      "trafficTotalHint": "节点加入 Komari 以来的上下行流量。橙色虚线下划线表示统计不全，仅计保留期内的数据。",
+      "trafficMonthHintFrom": "月初至今的上下行流量。橙色虚线下划线表示统计不全，仅计 {{date}} 起保留的数据。",
+      "trafficTotalHintFrom": "节点加入 Komari 以来的上下行流量。橙色虚线下划线表示统计不全，仅计 {{date}} 起保留的数据。",
       "tags": "标签",
       "seen": "最后上报"
     },

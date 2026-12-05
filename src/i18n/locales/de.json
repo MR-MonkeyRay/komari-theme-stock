@@ -155,8 +155,10 @@
       "net": "Netz ↑/↓",
       "trafficMonth": "Monat",
       "trafficTotal": "Gesamt",
-      "trafficMonthHint": "Upload- und Download-Traffic seit Monatsbeginn. Orange: Es zählen nur die noch gespeicherten Daten.",
-      "trafficTotalHint": "Upload- und Download-Traffic seit dem Hinzufügen des Knotens zu Komari. Orange: Es zählen nur die noch gespeicherten Daten.",
+      "trafficMonthHint": "Upload- und Download-Traffic seit Monatsbeginn. Orange gepunktet unterstrichen: Es zählen nur die noch gespeicherten Daten.",
+      "trafficTotalHint": "Upload- und Download-Traffic seit dem Hinzufügen des Knotens zu Komari. Orange gepunktet unterstrichen: Es zählen nur die noch gespeicherten Daten.",
+      "trafficMonthHintFrom": "Upload- und Download-Traffic seit Monatsbeginn. Orange gepunktet unterstrichen: Es zählen nur die gespeicherten Daten ab {{date}}.",
+      "trafficTotalHintFrom": "Upload- und Download-Traffic seit dem Hinzufügen des Knotens zu Komari. Orange gepunktet unterstrichen: Es zählen nur die gespeicherten Daten ab {{date}}.",
       "tags": "Tags",
       "seen": "Zuletzt"
     },

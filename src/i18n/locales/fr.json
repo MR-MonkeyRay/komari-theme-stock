@@ -155,8 +155,10 @@
       "net": "Réseau ↑/↓",
       "trafficMonth": "Mois",
       "trafficTotal": "Total",
-      "trafficMonthHint": "Trafic envoyé et reçu depuis le début du mois. En orange : seules les données conservées sont comptées.",
-      "trafficTotalHint": "Trafic envoyé et reçu depuis l’ajout du nœud à Komari. En orange : seules les données conservées sont comptées.",
+      "trafficMonthHint": "Trafic envoyé et reçu depuis le début du mois. Souligné en pointillés orange : seules les données conservées sont comptées.",
+      "trafficTotalHint": "Trafic envoyé et reçu depuis l’ajout du nœud à Komari. Souligné en pointillés orange : seules les données conservées sont comptées.",
+      "trafficMonthHintFrom": "Trafic envoyé et reçu depuis le début du mois. Souligné en pointillés orange : seules les données conservées depuis le {{date}} sont comptées.",
+      "trafficTotalHintFrom": "Trafic envoyé et reçu depuis l’ajout du nœud à Komari. Souligné en pointillés orange : seules les données conservées depuis le {{date}} sont comptées.",
       "tags": "Étiquettes",
       "seen": "Signal"
     },
