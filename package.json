@@ -13,6 +13,7 @@
     "build": "tsc -b && node scripts/check-locales.mjs && vite build",
     "lint": "oxlint",
     "test": "vitest run",
+    "e2e": "playwright test",
     "preview": "vite preview",
     "package": "npm run build && node scripts/package-theme.mjs",
     "dev:mock": "vite --mode mock",
@@ -49,6 +50,7 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@playwright/test": "~1.59.1",
     "@types/archiver": "^8.0.0",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",

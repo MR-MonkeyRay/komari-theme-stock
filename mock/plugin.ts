@@ -187,5 +187,8 @@ export function mockApiPlugin(): Plugin {
     configureServer(server) {
       server.middlewares.use(middleware)
     },
+    configurePreviewServer(server) {
+      server.middlewares.use(middleware)
+    },
   }
 }

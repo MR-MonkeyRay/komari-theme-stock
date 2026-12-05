@@ -477,11 +477,15 @@ export function queryMetrics(p: QueryParams, admin = false, opts: QueryOptions =
       const trimmed = !key.startsWith('traffic.')
       const sampleFloor = customFloor !== null ? customFloor : trimmed ? hourlyFloor : -Infinity
       const interval = trimmed && beyond ? 86400 : auto
-      const loopStart = Math.max(start, sampleFloor)
+      const loopStart = Math.max(start, sampleFloor, addedAt(i))
+      const loopEnd = Math.min(end, lastSeen(i) + interval * 1000)
       const firstBucket = Math.floor(loopStart / 1000 / interval) * interval
-      for (let b = firstBucket; b * 1000 < end; b += interval) {
+      // Traffic queries span months across every node; 24 samples per bucket keeps the integral
+      // accurate while avoiding blocking the single-threaded mock server under parallel loads.
+      const samplesPerBucket = key.startsWith('traffic.') ? 24 : 240
+      for (let b = firstBucket; b * 1000 < loopEnd; b += interval) {
         const values: number[] = []
-        const step = Math.max(SAMPLE_SECONDS, interval / 240)
+        const step = Math.max(SAMPLE_SECONDS, interval / samplesPerBucket)
         for (let t = b; t < b + interval; t += step) {
           const ms = t * 1000
           if (ms < start || ms > end || !reporting(i, ms) || ms < sampleFloor) continue
