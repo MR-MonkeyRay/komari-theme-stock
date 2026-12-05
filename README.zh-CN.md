@@ -84,6 +84,14 @@ npm run dev:mock
 
 打开 Vite 打印的地址，即可查看 23 台公开模拟节点，无需 Komari 后端。点「登录」可查看模拟管理视图，访问 `/__mock/logout` 可回到访客视图。
 
+如需复现真实站点的边界状态，可访问 `/__mock/scenario/<名称>` 在当前浏览器切换模拟场景（通过 Cookie 生效并跳回 `/`），访问 `/__mock/scenario/default` 恢复默认：
+
+- `short-retention`：指标保留期为 `retention_days: 1`，查询仅返回 1 天内的数据（可查看部分时段流量提示及较短的在线率与时段范围）。
+- `private`：启用 `private_site: true`，未登录请求会被拒绝并显示登录入口。
+- `empty`：不返回任何节点。
+- `rpc-error`：让 `common:getNodesLatestStatus` 返回服务端错误，以显示加载失败面板。
+- `old-komari`：对 `public:queryMetrics` 和 `public:getPingMetricStats` 返回 JSON-RPC `-32601`（Method not found）。
+
 要连接运行中的 Komari 后端，可通过 Vite 代理开发；如果后端监听地址不同，请替换下方地址：
 
 ```bash
