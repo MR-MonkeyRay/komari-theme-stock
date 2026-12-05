@@ -3,9 +3,9 @@ import { Slot } from '@radix-ui/react-slot'
 import * as Tooltip from '@radix-ui/react-tooltip'
 import clsx from 'clsx'
 import { motion } from 'motion/react'
-import { createContext, isValidElement, useContext, useEffect, useId, useRef, useState, type ComponentProps, type CSSProperties, type ReactElement, type ReactNode } from 'react'
+import { createContext, isValidElement, useContext, useEffect, useId, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { finite, levelOf, sizeParts } from '../lib/format'
+import { finite, levelOf, sizeParts, unitTint } from '../lib/format'
 import type { MetricTrail } from '../lib/model'
 
 // flag-icons SVGs as plain asset URLs (not inlined), fetched only when shown.
@@ -53,13 +53,6 @@ export function Meter({ value }: { value: number | null }) {
   )
 }
 
-/** Where a shown figure sits inside its unit, 0 (1 or less) to 1 (1023), on a log scale. */
-function unitPos(text: string) {
-  const v = Number.parseFloat(text)
-  if (!(v > 1)) return 0
-  return Math.min(1, Math.log(v) / Math.log(1024))
-}
-
 /**
  * Up/down pair: ↑1.62M/s ↓2.41M/s, units muted. `byUnit` colors each value by its size unit
  * (B/K/M/G/T/P) instead of by direction; `byMagnitude` also slides its lightness with the figure inside
@@ -69,7 +62,7 @@ export function Pair({ up, down, rate = false, tickUp, tickDown, byUnit = false,
   if (!finite(up) && !finite(down)) return <span className="pair dash">—</span>
   const one = (v: number | null | undefined, arrow: string, cls: string, flash?: boolean) => {
     const p = sizeParts(v, rate, true)
-    const mag = byUnit && byMagnitude && p && p[1][0] !== 'B'
+    const tint = byUnit ? unitTint(p, byMagnitude) : {}
     const body = p ? (
       <>
         <i className="arrow">{arrow}</i>
@@ -82,10 +75,7 @@ export function Pair({ up, down, rate = false, tickUp, tickDown, byUnit = false,
       </>
     )
     return (
-      <b
-        className={clsx('pair-line', cls, byUnit && p && `unit-${p[1][0].toLowerCase()}`, mag && 'by-mag')}
-        style={mag ? ({ '--u-pos': unitPos(p[0]).toFixed(3) } as CSSProperties) : undefined}
-      >
+      <b className={clsx('pair-line', cls, tint.className)} style={tint.style}>
         {flash && finite(v) ? (
           <Tick value={v} threshold={Math.max(v * 0.1, 8 * 1024)}>
             {body}

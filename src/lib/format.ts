@@ -1,4 +1,5 @@
 import { filesize } from 'filesize'
+import type { CSSProperties } from 'react'
 import i18n, { currentLanguage } from '../i18n'
 import { LEVEL } from './thresholds'
 
@@ -13,6 +14,24 @@ export function sizeParts(bytes: number | null | undefined, rate = false, fixed 
   const [v, unit] = filesize(bytes, { base: 2, standard: 'jedec', round: 2, symbols: SYMBOLS, output: 'array' }) as [number, string]
   const text = v >= 100 ? v.toFixed(1) : fixed ? v.toFixed(2) : String(v)
   return [bytes > 0 && v === 0 ? '<1' : text, unit + (rate ? '/s' : '')]
+}
+
+/** Where a shown figure sits inside its unit, 0 (1 or less) to 1 (1023), on a log scale. */
+function unitPos(text: string) {
+  const v = Number.parseFloat(text)
+  if (!(v > 1)) return 0
+  return Math.min(1, Math.log(v) / Math.log(1024))
+}
+
+/**
+ * The class and style that color a size figure (from sizeParts) by its unit, B/K/M/G/T/P (see
+ * .unit-* in base.css); `byMagnitude` also slides its lightness with the figure inside its unit.
+ */
+export function unitTint(p: [string, string] | null, byMagnitude = false): { className?: string; style?: CSSProperties } {
+  if (!p) return {}
+  const unit = `unit-${p[1][0].toLowerCase()}`
+  if (!byMagnitude || p[1][0] === 'B') return { className: unit }
+  return { className: `${unit} by-mag`, style: { '--u-pos': unitPos(p[0]).toFixed(3) } as CSSProperties }
 }
 
 export function size(bytes: number | null | undefined, rate = false) {

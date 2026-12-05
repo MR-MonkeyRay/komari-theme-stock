@@ -10,7 +10,7 @@ vi.mock('../i18n', () => ({
   currentLanguage: () => 'en',
 }))
 
-import { ago } from './format'
+import { ago, sizeParts, unitTint } from './format'
 
 const NOW = Date.parse('2026-06-15T12:00:00Z')
 const expected = (wrap: 'format.ago' | 'format.agoShort', unit: string, n: number) =>
@@ -53,5 +53,21 @@ describe('ago', () => {
       expect(t).toHaveBeenNthCalledWith(1, key, { n })
       expect(t).toHaveBeenNthCalledWith(2, 'format.ago', { t: `${key}:${JSON.stringify({ n })}` })
     }
+  })
+})
+
+describe('unitTint', () => {
+  it('names the unit, and only a sum slides in lightness', () => {
+    expect(unitTint(sizeParts(1.5 * 1024 ** 2, true))).toEqual({ className: 'unit-m' })
+    const sum = unitTint(sizeParts(32 * 1024 ** 3, false, true), true)
+    expect(sum.className).toBe('unit-g by-mag')
+    expect(sum.style).toEqual({ '--u-pos': '0.500' })
+  })
+
+  it('keeps bytes plain and places a figure inside its unit from 0 to 1', () => {
+    expect(unitTint(sizeParts(512, false, true), true)).toEqual({ className: 'unit-b' })
+    expect(unitTint(['1.00', 'K'], true).style).toEqual({ '--u-pos': '0.000' })
+    expect(unitTint(['1023.0', 'K'], true).style).toEqual({ '--u-pos': '1.000' })
+    expect(unitTint(null, true)).toEqual({})
   })
 })

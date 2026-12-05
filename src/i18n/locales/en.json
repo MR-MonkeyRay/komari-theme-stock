@@ -155,8 +155,8 @@
       "net": "Network ↑/↓",
       "trafficMonth": "This month",
       "trafficTotal": "Total",
-      "trafficMonthHint": "Upload and download traffic since the start of the month. Orange marks a partial total based on retained data.",
-      "trafficTotalHint": "Upload and download traffic since the node was added to Komari. Orange marks a partial total based on retained data.",
+      "trafficMonthHint": "Upload and download traffic since the start of the month. An orange dotted underline marks a partial total based on retained data.",
+      "trafficTotalHint": "Upload and download traffic since the node was added to Komari. An orange dotted underline marks a partial total based on retained data.",
       "tags": "Tags",
       "seen": "Seen"
     },

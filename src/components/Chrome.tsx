@@ -10,7 +10,7 @@ import { SettingsButton } from './Settings'
 import type { Me } from '../lib/api'
 import type { Quick } from '../lib/board'
 import { resolveTheme, type Appearance } from '../lib/appearance'
-import { clock, dateText, finite, monthDay, sizeParts, utcOffset } from '../lib/format'
+import { clock, dateText, finite, monthDay, sizeParts, unitTint, utcOffset } from '../lib/format'
 import type { Conn } from '../lib/model'
 import type { Bulletin, MarketSummary } from '../lib/market'
 import { lastLatency } from '../lib/rpc'
@@ -194,14 +194,16 @@ function Live({ value, digits = 1, suffix }: { value: number | null; digits?: nu
   )
 }
 
-function LiveSize({ bytes, rate }: { bytes: number | null; rate?: boolean }) {
+/** A size in the index, colored by its unit like the board's; a sum (not a rate) also by magnitude. */
+function LiveSize({ bytes, rate = false }: { bytes: number | null; rate?: boolean }) {
   const p = sizeParts(bytes, rate, true)
   if (!p) return <span className="dash">—</span>
+  const tint = unitTint(p, !rate)
   return (
-    <>
+    <span className={clsx('ix-fig', tint.className)} style={tint.style}>
       <Tick value={bytes} threshold={Math.max((bytes ?? 0) * 0.08, 16 * 1024)}>{p[0]}</Tick>
       <small className="unit">{p[1]}</small>
-    </>
+    </span>
   )
 }
 
@@ -286,15 +288,15 @@ export const IndexStrip = memo(function IndexStrip({ m, loading, quick, onQuick 
       </div>
       <div className="ix">
         <IxLabel text={t('index.up')} short={t('index.upShort')} />
-        <span className="ix-value num net-up">
-          <span aria-hidden="true">↑</span>
+        <span className="ix-value num ix-rate">
+          <span className="ix-dir net-up" aria-hidden="true">↑</span>
           <LiveSize bytes={m.up} rate />
         </span>
       </div>
       <div className="ix">
         <IxLabel text={t('index.down')} short={t('index.downShort')} />
-        <span className="ix-value num net-down">
-          <span aria-hidden="true">↓</span>
+        <span className="ix-value num ix-rate">
+          <span className="ix-dir net-down" aria-hidden="true">↓</span>
           <LiveSize bytes={m.down} rate />
         </span>
       </div>

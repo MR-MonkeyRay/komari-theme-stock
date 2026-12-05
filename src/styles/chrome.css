@@ -464,14 +464,22 @@ button.ix.is-on,
 .ix-small {
   font-size: 15px;
 }
-/* This month's traffic only partly counted (older data past retention): the tooltip says from when. */
+/* Sizes take their unit's color (base.css), the unit a shade softer, as on the board. The figure
+   is one inline box so a partial sum's underline runs under it whole; the unit's margin keeps the
+   value's 6px gap plus its own 1px. */
+.ix-value .ix-fig .unit {
+  margin-left: 7px;
+  color: inherit;
+  opacity: 0.82;
+}
+/* The rates' arrows stay neutral, as on the board: the hue is the unit's. */
+.ix-rate .ix-dir {
+  color: var(--text-3);
+}
+/* This month's traffic only partly counted (older data past retention): underlined in base.css,
+   the tooltip says from when. */
 .ix-traffic.is-partial {
   cursor: help;
-}
-.ix-traffic.is-partial .ix-value,
-.ix-traffic.is-partial .ix-value .unit,
-.ix-traffic.is-partial .ix-arrow {
-  color: var(--warn);
 }
 .ix-sep {
   color: var(--text-4);
@@ -491,11 +499,6 @@ button.ix.is-on,
 }
 .net-down {
   color: var(--net-down);
-}
-.ix-value.net-up .unit,
-.ix-value.net-down .unit {
-  color: inherit;
-  opacity: 0.7;
 }
 /* Phones only: short labels, and arrows on the traffic values in place of the label's ↑ / ↓. */
 .ix-short,
@@ -1124,21 +1127,23 @@ button.ix.is-on,
     left: 10px;
     margin: 0;
   }
-  /* Network figures in the text color; the arrows carry the direction's color. */
-  .ix-value.net-up,
-  .ix-value.net-down {
+  /* Network figures in the text color, not their unit's; the arrows carry the direction's color. */
+  .ix .ix-value .ix-fig {
     color: var(--text-1);
   }
-  .ix-value.net-up > :first-child {
-    color: var(--net-up);
-  }
-  .ix-value.net-down > :first-child {
-    color: var(--net-down);
-  }
-  .ix-value.net-up .unit,
-  .ix-value.net-down .unit {
+  .ix .ix-value .ix-fig .unit {
+    margin-left: 4px;
     color: var(--text-3);
     opacity: 1;
+  }
+  .ix .ix-small .ix-fig .unit {
+    margin-left: 3px;
+  }
+  .ix-rate .ix-dir.net-up {
+    color: var(--net-up);
+  }
+  .ix-rate .ix-dir.net-down {
+    color: var(--net-down);
   }
   .ix:nth-child(n + 4) {
     border-top-color: var(--line-faint);
