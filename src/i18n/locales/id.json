@@ -147,6 +147,8 @@
       "trafficTotal": "Total",
       "trafficMonthHint": "Trafik unggah dan unduh sejak awal bulan. Garis bawah titik-titik oranye berarti hanya data yang masih tersimpan yang dihitung.",
       "trafficTotalHint": "Trafik unggah dan unduh sejak node ditambahkan ke Komari. Garis bawah titik-titik oranye berarti hanya data yang masih tersimpan yang dihitung.",
+      "trafficMonthHintFrom": "Trafik unggah dan unduh sejak awal bulan. Garis bawah titik-titik oranye berarti hanya data yang tersimpan sejak {{date}} yang dihitung.",
+      "trafficTotalHintFrom": "Trafik unggah dan unduh sejak node ditambahkan ke Komari. Garis bawah titik-titik oranye berarti hanya data yang tersimpan sejak {{date}} yang dihitung.",
       "tags": "Tag",
       "seen": "Terakhir"
     },

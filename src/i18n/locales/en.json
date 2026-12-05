@@ -157,6 +157,8 @@
       "trafficTotal": "Total",
       "trafficMonthHint": "Upload and download traffic since the start of the month. An orange dotted underline marks a partial total based on retained data.",
       "trafficTotalHint": "Upload and download traffic since the node was added to Komari. An orange dotted underline marks a partial total based on retained data.",
+      "trafficMonthHintFrom": "Upload and download traffic since the start of the month. An orange dotted underline marks a partial total: only data from {{date}} on is retained.",
+      "trafficTotalHintFrom": "Upload and download traffic since the node was added to Komari. An orange dotted underline marks a partial total: only data from {{date}} on is retained.",
       "tags": "Tags",
       "seen": "Seen"
     },

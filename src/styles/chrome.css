@@ -390,6 +390,10 @@ button.sb-conn:hover .sb-conn-text {
 .ix:first-child {
   border-left: 0;
 }
+/* The strip clips its overflow, so a focused cell (high load, a partial month) draws its ring inside. */
+.ix:focus-visible {
+  outline-offset: -2px;
+}
 /* Index cells that filter the board (high load) and the offline count. */
 button.ix {
   align-items: stretch;

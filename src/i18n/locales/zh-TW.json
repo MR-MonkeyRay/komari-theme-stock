@@ -147,6 +147,8 @@
       "trafficTotal": "累計流量",
       "trafficMonthHint": "月初至今的上傳與下載流量。橘色虛線底線表示統計不完整，僅計入保留期間內的資料。",
       "trafficTotalHint": "節點加入 Komari 以來的上傳與下載流量。橘色虛線底線表示統計不完整，僅計入保留期間內的資料。",
+      "trafficMonthHintFrom": "月初至今的上傳與下載流量。橘色虛線底線表示統計不完整，僅計入 {{date}} 起保留的資料。",
+      "trafficTotalHintFrom": "節點加入 Komari 以來的上傳與下載流量。橘色虛線底線表示統計不完整，僅計入 {{date}} 起保留的資料。",
       "tags": "標籤",
       "seen": "最後回報"
     },

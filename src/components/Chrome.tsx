@@ -300,8 +300,9 @@ export const IndexStrip = memo(function IndexStrip({ m, loading, quick, onQuick 
           <LiveSize bytes={m.down} rate />
         </span>
       </div>
-      <Tip content={m.traffic?.since != null ? t('board.partialSince', { date: monthDay(m.traffic.since) }) : undefined}>
-        <div className={clsx('ix ix-traffic', m.traffic?.since != null && 'is-partial')}>
+      {/* A partial month says from when it counts in its hint, which a tap or the keyboard opens too. */}
+      <Tip tap content={m.traffic?.since != null ? t('board.partialSince', { date: monthDay(m.traffic.since) }) : undefined}>
+        <div className={clsx('ix ix-traffic', m.traffic?.since != null && 'is-partial')} tabIndex={m.traffic?.since != null ? 0 : undefined}>
           <IxLabel text={t('index.trafficMonth')} short={t('index.trafficMonthShort')} />
           <span className="ix-value num ix-small">
             {m.traffic ? (

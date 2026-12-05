@@ -157,6 +157,8 @@
       "trafficTotal": "Total",
       "trafficMonthHint": "Tráfego de upload e download desde o início do mês. Sublinhado pontilhado laranja: só os dados retidos entram na conta.",
       "trafficTotalHint": "Tráfego de upload e download desde a adição do nó ao Komari. Sublinhado pontilhado laranja: só os dados retidos entram na conta.",
+      "trafficMonthHintFrom": "Tráfego de upload e download desde o início do mês. Sublinhado pontilhado laranja: só os dados retidos desde {{date}} entram na conta.",
+      "trafficTotalHintFrom": "Tráfego de upload e download desde a adição do nó ao Komari. Sublinhado pontilhado laranja: só os dados retidos desde {{date}} entram na conta.",
       "tags": "Tags",
       "seen": "Sinal"
     },

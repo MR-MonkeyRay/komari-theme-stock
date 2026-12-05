@@ -3,7 +3,7 @@ import * as RadioGroup from '@radix-ui/react-radio-group'
 import clsx from 'clsx'
 import { ArrowDownUp, Check, ChevronRight, CircleQuestionMark, Eye, EyeOff, Search, X } from 'lucide-react'
 import { motion } from 'motion/react'
-import { createContext, memo, useContext, useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type UIEvent } from 'react'
+import { createContext, memo, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type UIEvent } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import type { NodeTraffic, Sparks, TrafficSum } from '../lib/api'
 import { ALL_GROUPS, firstDir, useBoardQuery, type BoardView, type Sort, type SortKey } from '../lib/board'
@@ -49,7 +49,7 @@ export function Tags({ tags, max }: { tags: string; max?: number }) {
 
 /** Columns; `col` names the header (board.col.*). `sub` follows the name in small type; a column
  * with a `hint` explains itself under a ? mark. */
-const HEAD: { key: SortKey | null; col: 'name' | 'state' | 'cpu' | 'ram' | 'disk' | 'load' | 'net' | 'trafficMonth' | 'trafficTotal' | 'tags' | 'seen'; cls: string; trail?: boolean; sub?: string; hint?: 'board.col.trafficMonthHint' | 'board.col.trafficTotalHint' }[] = [
+const HEAD: { key: SortKey | null; col: 'name' | 'state' | 'cpu' | 'ram' | 'disk' | 'load' | 'net' | 'trafficMonth' | 'trafficTotal' | 'tags' | 'seen'; cls: string; trail?: boolean; sub?: string; hint?: 'board.col.trafficMonthHint' | 'board.col.trafficTotalHint'; hintFrom?: 'board.col.trafficMonthHintFrom' | 'board.col.trafficTotalHintFrom' }[] = [
   { key: 'name', col: 'name', cls: 'c-name' },
   { key: 'uptime', col: 'state', cls: 'c-state' },
   { key: 'cpu', col: 'cpu', cls: 'c-cpu', trail: true },
@@ -57,14 +57,15 @@ const HEAD: { key: SortKey | null; col: 'name' | 'state' | 'cpu' | 'ram' | 'disk
   { key: 'disk', col: 'disk', cls: 'c-disk', trail: true },
   { key: 'load', col: 'load', cls: 'c-load', sub: '1m' },
   { key: 'net', col: 'net', cls: 'c-net' },
-  { key: 'month', col: 'trafficMonth', cls: 'c-month', hint: 'board.col.trafficMonthHint' },
-  { key: 'total', col: 'trafficTotal', cls: 'c-total', hint: 'board.col.trafficTotalHint' },
+  { key: 'month', col: 'trafficMonth', cls: 'c-month', hint: 'board.col.trafficMonthHint', hintFrom: 'board.col.trafficMonthHintFrom' },
+  { key: 'total', col: 'trafficTotal', cls: 'c-total', hint: 'board.col.trafficTotalHint', hintFrom: 'board.col.trafficTotalHintFrom' },
   { key: null, col: 'tags', cls: 'c-tags' },
   { key: 'seen', col: 'seen', cls: 'c-seen' },
 ]
 
-/** A traffic sum; one that only covers part of its period (older data past retention) is marked
- * in its own color and says from when it counts. */
+/** A traffic sum; one that only covers part of its period (older data past retention) is
+ * underlined and its hint says from when it counts. The cell sits in the row's button, so it cannot
+ * take focus or a tap of its own: the column's hint (sort button) says the same for the keyboard. */
 function TrafficCell({ cls, label, v }: { cls: string; label: string; v: TrafficSum | undefined }) {
   const { t } = useTranslation()
   const partial = v?.since != null
@@ -316,6 +317,17 @@ export const QuoteBoard = memo(function QuoteBoard({ rows, view, paused, onHold,
 
   const cols = clsx('board', !showSpark && 'no-spark')
   const hintId = useId()
+  // Komari's retention is one window for the whole site, so a column's partial sums all count from
+  // the same day, which its hint names.
+  const partialFrom = useMemo(() => {
+    const first = (sums: Map<string, TrafficSum> | undefined) => [...(sums?.values() ?? [])].find((v) => v.since != null)?.since ?? null
+    return { month: first(x.traffic?.month), total: first(x.traffic?.total) }
+  }, [x.traffic])
+  const hintOf = (h: (typeof HEAD)[number]) => {
+    const from = h.key === 'month' || h.key === 'total' ? partialFrom[h.key] : null
+    if (from !== null && h.hintFrom) return t(h.hintFrom, { date: monthDay(from) })
+    return h.hint ? t(h.hint) : undefined
+  }
 
   return (
     <Covered.Provider value={paused}>
@@ -413,7 +425,7 @@ export const QuoteBoard = memo(function QuoteBoard({ rows, view, paused, onHold,
         <div className="qhead" role="group" aria-label={t('sort.button')}>
           {HEAD.map((h) =>
             h.key ? (
-              <Tip key={h.cls} content={h.hint ? t(h.hint) : undefined}>
+              <Tip key={h.cls} content={hintOf(h)}>
                 <button
                   type="button"
                   className={clsx(h.cls, 'th', sort?.key === h.key && 'is-sorted')}
@@ -427,7 +439,7 @@ export const QuoteBoard = memo(function QuoteBoard({ rows, view, paused, onHold,
                     <>
                       <CircleQuestionMark className="th-help" size={11} strokeWidth={2} aria-hidden="true" />
                       <span id={`${hintId}-${h.col}`} hidden>
-                        {t(h.hint)}
+                        {hintOf(h)}
                       </span>
                     </>
                   )}

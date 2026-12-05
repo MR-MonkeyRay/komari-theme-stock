@@ -158,8 +158,11 @@ export function Segmented<T extends string>({ value, options, onChange, label, l
 
 type TipProps = { content: ReactNode; side?: 'top' | 'bottom' | 'left' | 'right'; delay?: number }
 
-/** What a trigger needs to know of its hint: whether it has anything to say, and its text if text. */
-const TipInfo = createContext<{ has: boolean; text: string | null }>({ has: false, text: null })
+/**
+ * What a trigger needs to know of its hint: whether it has anything to say, its text if text, and
+ * whether it is open, to turn it over on a tap.
+ */
+const TipInfo = createContext<{ has: boolean; text: string | null; open: boolean; setOpen: (open: boolean) => void }>({ has: false, text: null, open: false, setOpen: () => {} })
 
 /**
  * A hint shown while the pointer rests on its trigger or the keyboard focuses it (Radix tooltip),
@@ -173,6 +176,7 @@ const TipInfo = createContext<{ has: boolean; text: string | null }>({ has: fals
  * `asChild`, so its state is the one on the element: `<RadioGroup.Item asChild><TipTrigger>`.
  * Otherwise use `Tip`, which wraps its one child. Some browsers send a disabled button no pointer
  * events, so its hint would not show there: where the hint matters, use `aria-disabled` instead.
+ * Touch has no hover: a hint that is the only place to learn something takes `tap` on its trigger.
  */
 export function TipRoot({ content, side = 'top', delay, children }: TipProps & { children: ReactNode }) {
   const [open, setOpen] = useState(false)
@@ -181,7 +185,7 @@ export function TipRoot({ content, side = 'top', delay, children }: TipProps & {
   if (!has && open) setOpen(false)
   return (
     <Tooltip.Root open={open && has} onOpenChange={setOpen} delayDuration={delay}>
-      <TipInfo.Provider value={{ has, text: typeof content === 'string' ? content : null }}>{children}</TipInfo.Provider>
+      <TipInfo.Provider value={{ has, text: typeof content === 'string' ? content : null, open, setOpen }}>{children}</TipInfo.Provider>
       <Tooltip.Portal>
         <Tooltip.Content className="tip" side={side} sideOffset={6} collisionPadding={8}>
           {content}
@@ -205,10 +209,13 @@ function Undescribed({ drop, ...props }: ComponentProps<typeof Slot> & { drop: b
  * from the keyboard: focus handed back by a closing popover or dialog, after a click, does not. A
  * hint inside another's trigger keeps the mouse to itself, so only the innermost one opens. A hint
  * that only repeats the element's label is not linked to it as its description, so a screen
- * reader does not read the same words twice.
+ * reader does not read the same words twice. With `tap`, a touch or pen tap opens and closes the
+ * hint (Radix tooltips ignore touch and close on any press); a tap elsewhere or a scroll closes it.
  */
-export function TipTrigger({ onFocus, onPointerMove, asChild, children, ...props }: ComponentProps<typeof Tooltip.Trigger>) {
-  const { has, text } = useContext(TipInfo)
+export function TipTrigger({ tap = false, onFocus, onPointerMove, onPointerDown, onClick, asChild, children, ...props }: ComponentProps<typeof Tooltip.Trigger> & { tap?: boolean }) {
+  const { has, text, open, setOpen } = useContext(TipInfo)
+  // Whether the hint was open when a touch or pen pressed (the press closes it); null for a mouse.
+  const tapFrom = useRef<boolean | null>(null)
   // The trigger as an element of its own, so the description can be taken off on its way to it.
   const target = asChild && isValidElement<{ 'aria-label'?: string }>(children) ? children : <button type="button">{children}</button>
   const repeats = text !== null && (props['aria-label'] ?? target.props['aria-label']) === text
@@ -226,6 +233,18 @@ export function TipTrigger({ onFocus, onPointerMove, asChild, children, ...props
         onFocus?.(e)
         if (!has || !e.currentTarget.matches(':focus-visible')) e.preventDefault()
       }}
+      onPointerDown={(e) => {
+        onPointerDown?.(e)
+        tapFrom.current = tap && e.pointerType !== 'mouse' ? open : null
+      }}
+      onClick={(e) => {
+        onClick?.(e)
+        const was = tapFrom.current
+        tapFrom.current = null
+        if (was === null || !has) return
+        e.preventDefault()
+        setOpen(!was)
+      }}
     >
       <Undescribed drop={repeats}>{target}</Undescribed>
     </Tooltip.Trigger>
@@ -233,10 +252,12 @@ export function TipTrigger({ onFocus, onPointerMove, asChild, children, ...props
 }
 
 /** `TipRoot` around one element that is its own trigger: `<Tip content={hint}><span>…</span></Tip>`. */
-export function Tip({ children, ...props }: TipProps & { children: ReactElement }) {
+export function Tip({ children, tap, ...props }: TipProps & { children: ReactElement; tap?: boolean }) {
   return (
     <TipRoot {...props}>
-      <TipTrigger asChild>{children}</TipTrigger>
+      <TipTrigger asChild tap={tap}>
+        {children}
+      </TipTrigger>
     </TipRoot>
   )
 }

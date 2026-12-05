@@ -157,6 +157,8 @@
       "trafficTotal": "Total",
       "trafficMonthHint": "Tráfico de subida y bajada desde el inicio del mes. Subrayado punteado naranja: solo se cuentan los datos conservados.",
       "trafficTotalHint": "Tráfico de subida y bajada desde que se añadió el nodo a Komari. Subrayado punteado naranja: solo se cuentan los datos conservados.",
+      "trafficMonthHintFrom": "Tráfico de subida y bajada desde el inicio del mes. Subrayado punteado naranja: solo se cuentan los datos conservados desde {{date}}.",
+      "trafficTotalHintFrom": "Tráfico de subida y bajada desde que se añadió el nodo a Komari. Subrayado punteado naranja: solo se cuentan los datos conservados desde {{date}}.",
       "tags": "Etiquetas",
       "seen": "Reporte"
     },
