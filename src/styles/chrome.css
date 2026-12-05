@@ -468,22 +468,29 @@ button.ix.is-on,
 .ix-small {
   font-size: 15px;
 }
-/* Sizes take their unit's color (base.css), the unit a shade softer, as on the board. The figure
-   is one inline box so a partial sum's underline runs under it whole; the unit's margin keeps the
-   value's 6px gap plus its own 1px. */
+/* Sizes take their unit's color (base.css), the unit a shade softer, as on the board; number and
+   unit keep the value's gap. */
+.ix-fig {
+  display: inline-flex;
+  align-items: baseline;
+  gap: inherit;
+}
 .ix-value .ix-fig .unit {
-  margin-left: 7px;
   color: inherit;
   opacity: 0.82;
 }
-/* The rates' arrows stay neutral, as on the board: the hue is the unit's. */
-.ix-rate .ix-dir {
+/* Arrows stay neutral, as on the board: the hue is the unit's. */
+.ix-rate .ix-dir,
+.ix-traffic .ix-arrow {
   color: var(--text-3);
 }
-/* This month's traffic only partly counted (older data past retention): underlined in base.css,
-   the tooltip says from when. */
+/* This month's traffic only partly counted (older data past retention): amber arrows, as on the
+   board; the tooltip says from when. */
 .ix-traffic.is-partial {
   cursor: help;
+}
+.ix-traffic.is-partial .ix-value .ix-arrow {
+  color: var(--warn);
 }
 .ix-sep {
   color: var(--text-4);
@@ -504,10 +511,21 @@ button.ix.is-on,
 .net-down {
   color: var(--net-down);
 }
-/* Phones only: short labels, and arrows on the traffic values in place of the label's ↑ / ↓. */
-.ix-short,
-.ix-arrow {
+/* Phones only: short labels. This month's traffic uses its short label at every width and marks
+   its values with arrows in place of the label's ↑ / ↓, so a partial month can turn them amber;
+   the full label stays for screen readers. */
+.ix-short {
   display: none;
+}
+.ix-traffic .ix-short {
+  display: inline;
+}
+.ix-traffic .ix-long {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
 }
 
 .breadth {
@@ -1136,17 +1154,15 @@ button.ix.is-on,
     color: var(--text-1);
   }
   .ix .ix-value .ix-fig .unit {
-    margin-left: 4px;
     color: var(--text-3);
     opacity: 1;
   }
-  .ix .ix-small .ix-fig .unit {
-    margin-left: 3px;
-  }
-  .ix-rate .ix-dir.net-up {
+  .ix-rate .ix-dir.net-up,
+  .ix-traffic .ix-arrow.net-up {
     color: var(--net-up);
   }
-  .ix-rate .ix-dir.net-down {
+  .ix-rate .ix-dir.net-down,
+  .ix-traffic .ix-arrow.net-down {
     color: var(--net-down);
   }
   .ix:nth-child(n + 4) {
@@ -1163,8 +1179,7 @@ button.ix.is-on,
     overflow: hidden;
     clip: rect(0 0 0 0);
   }
-  .ix-short,
-  .ix-arrow {
+  .ix-short {
     display: inline;
   }
   .ix-value {

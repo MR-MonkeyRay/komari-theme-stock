@@ -63,8 +63,8 @@ const HEAD: { key: SortKey | null; col: 'name' | 'state' | 'cpu' | 'ram' | 'disk
   { key: 'seen', col: 'seen', cls: 'c-seen' },
 ]
 
-/** A traffic sum; one that only covers part of its period (older data past retention) is
- * underlined and its hint says from when it counts. The cell sits in the row's button, so it cannot
+/** A traffic sum; one that only covers part of its period (older data past retention) turns its
+ * arrows amber and its hint says from when it counts. The cell sits in the row's button, so it cannot
  * take focus or a tap of its own: the column's hint (sort button) says the same for the keyboard. */
 function TrafficCell({ cls, label, v }: { cls: string; label: string; v: TrafficSum | undefined }) {
   const { t } = useTranslation()

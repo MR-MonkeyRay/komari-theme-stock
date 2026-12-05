@@ -637,10 +637,11 @@ button.th:hover .sort-mark {
   font-size: 12.5px;
   font-weight: 600;
 }
-/* A traffic sum that only covers part of its period keeps its unit color and gets the amber
-   dotted underline (base.css) under the figure only: an atomic inline box takes no underline. */
+/* A traffic sum that only covers part of its period (older data past retention) keeps its unit
+   color and turns its arrows amber; the tooltip says from when it counts. With Komari's default
+   one-day retention every sum is partial, so recoloring the figure would hide its unit. */
 .is-partial .pair .arrow {
-  display: inline-block;
+  color: var(--warn);
 }
 .th-help {
   flex: none;

@@ -178,16 +178,6 @@ input {
     color: oklch(from var(--unit-c) calc(l + var(--unit-l-lo) + (var(--unit-l-hi) - var(--unit-l-lo)) * var(--u-pos, 0.5)) c h);
   }
 }
-/* A traffic sum that only covers part of its period (older data past retention): an amber dotted
-   underline, which leaves the unit color alone; the tooltip says from when it counts. With
-   Komari's default one-day retention every sum is partial, so a recolor would hide the units. */
-.is-partial :is(.pair-line, .ix-fig) {
-  text-decoration-line: underline;
-  text-decoration-style: dotted;
-  text-decoration-color: var(--warn);
-  text-decoration-thickness: 1.5px;
-  text-underline-offset: 3px;
-}
 
 .skeleton {
   background: linear-gradient(90deg, var(--bg-inset) 0%, var(--bg-hover) 50%, var(--bg-inset) 100%);

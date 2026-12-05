@@ -307,7 +307,7 @@ export const IndexStrip = memo(function IndexStrip({ m, loading, quick, onQuick 
           <span className="ix-value num ix-small">
             {m.traffic ? (
               <>
-                {/* The short label leaves out ↑ / ↓: phones mark the values instead. */}
+                {/* The short label leaves out ↑ / ↓: the values carry the arrows, amber in a partial month. */}
                 <span className="ix-arrow net-up" aria-hidden="true">
                   ↑
                 </span>
