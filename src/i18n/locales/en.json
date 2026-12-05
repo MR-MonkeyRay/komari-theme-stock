@@ -35,6 +35,7 @@
     "loadFailed": "Couldn't load nodes",
     "loadFailedHint": "Check that the Komari backend is reachable, or whether the site is in private mode.",
     "komariTooOld": "This theme requires Komari {{version}} or newer.",
+    "missingMethods": "Unsupported by server: {{methods}}",
     "loginToView": "Log in to view"
   },
   "top": {
@@ -285,6 +286,7 @@
     "change": "Δ",
     "noSamples": "No samples reported",
     "noneInRange": "No samples in the selected range",
+    "loadFailed": "Couldn't load chart data",
     "pinned": "Pinned at {{time}}",
     "pinPrev": "Move the pin one period earlier",
     "pinNext": "Move the pin one period later",

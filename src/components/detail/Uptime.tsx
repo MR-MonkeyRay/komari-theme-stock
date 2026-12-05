@@ -152,32 +152,41 @@ export function UptimeStrip({ r, now, reach, onShow }: { r: Row; now: number; re
         </p>
       )}
       <div className="uptime-body">
-        <div
-          ref={bars}
-          className="uptime-bars"
-          role="group"
-          aria-label={t('uptime.bars')}
-          onPointerDown={onDown}
-          onPointerMove={onMove}
-          onPointerCancel={() => (drag.current = null)}
-        >
-          {/* The opened day is shown below in full; pointing at it adds no tip. */}
-          {days.map((d, i) => (
-            <Tip key={d.day} content={i === open ? null : <DayTip d={d} now={now} />} side="bottom" delay={0}>
-              <button
-                type="button"
-                className={clsx('ubar', `ub-${d.level}`, sameDay(d.day, now) && 'is-today', i === open && 'is-open')}
-                data-day={d.day}
-                style={i === 0 ? { gridColumnStart: UPTIME_DAYS - days.length + 1 } : undefined}
-                tabIndex={i === stop ? 0 : -1}
-                aria-label={label(d)}
-                aria-pressed={i === open}
-                onKeyDown={(e) => onKey(e, i)}
-                onClick={() => onBarClick(i)}
-              />
-            </Tip>
-          ))}
-        </div>
+        {q.isError && !q.data ? (
+          <div className="uptime-error" role="alert">
+            <span className="dim">{t('chart.loadFailed')}</span>
+            <button type="button" className="uptime-retry" onClick={() => void q.refetch()} disabled={q.isFetching}>
+              {q.isFetching ? t('common.retrying') : t('common.retry')}
+            </button>
+          </div>
+        ) : (
+          <div
+            ref={bars}
+            className="uptime-bars"
+            role="group"
+            aria-label={t('uptime.bars')}
+            onPointerDown={onDown}
+            onPointerMove={onMove}
+            onPointerCancel={() => (drag.current = null)}
+          >
+            {/* The opened day is shown below in full; pointing at it adds no tip. */}
+            {days.map((d, i) => (
+              <Tip key={d.day} content={i === open ? null : <DayTip d={d} now={now} />} side="bottom" delay={0}>
+                <button
+                  type="button"
+                  className={clsx('ubar', `ub-${d.level}`, sameDay(d.day, now) && 'is-today', i === open && 'is-open')}
+                  data-day={d.day}
+                  style={i === 0 ? { gridColumnStart: UPTIME_DAYS - days.length + 1 } : undefined}
+                  tabIndex={i === stop ? 0 : -1}
+                  aria-label={label(d)}
+                  aria-pressed={i === open}
+                  onKeyDown={(e) => onKey(e, i)}
+                  onClick={() => onBarClick(i)}
+                />
+              </Tip>
+            ))}
+          </div>
+        )}
         {day && (
           <div
             ref={dayBox}

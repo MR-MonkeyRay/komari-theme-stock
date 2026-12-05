@@ -894,6 +894,46 @@
   font-size: 12px;
   text-align: center;
 }
+.chart-error {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  font-size: 12px;
+  text-align: center;
+  background: var(--bg-chart);
+}
+.sub-retry,
+.uptime-retry {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  font-size: 11px;
+  color: var(--text-2);
+  background: var(--bg-panel);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  transition: color 120ms ease, border-color 120ms ease, background-color 120ms ease;
+}
+.sub-retry {
+  pointer-events: auto;
+}
+.sub-retry:hover:not(:disabled),
+.uptime-retry:hover:not(:disabled) {
+  color: var(--text-1);
+  background: var(--bg-hover);
+  border-color: var(--text-3);
+}
+.sub-retry:disabled,
+.uptime-retry:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
 .kline-watermark {
   position: absolute;
   top: 36px;
@@ -1420,6 +1460,14 @@
 .uptime-body {
   padding: 6px 12px 8px;
 }
+.uptime-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 26px;
+  font-size: 11.5px;
+}
 .uptime-bars {
   display: grid;
   grid-template-columns: repeat(30, minmax(0, 1fr));
@@ -1799,8 +1847,9 @@
   .chart-load .kline {
     height: 150px;
   }
-  /* Keep the reload button labeled and framed (chrome.css turns .tool-btn into a 36px icon button). */
-  .chunk-error .tool-btn {
+  /* Keep the reload/retry button labeled and framed (chrome.css turns .tool-btn into a 36px icon button). */
+  .chunk-error .tool-btn,
+  .chart-error .tool-btn {
     width: auto;
     height: 30px;
     padding: 0 12px;

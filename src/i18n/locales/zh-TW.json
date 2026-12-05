@@ -32,6 +32,7 @@
     "loadFailed": "無法載入節點",
     "loadFailedHint": "請檢查 Komari 後端是否可連線，或網站是否開啟了私人模式。",
     "komariTooOld": "此主題需要 Komari {{version}} 或更新版本。",
+    "missingMethods": "伺服器不支援：{{methods}}",
     "loginToView": "登入後查看"
   },
   "top": {
@@ -271,6 +272,7 @@
     "change": "變化",
     "noSamples": "無回報樣本",
     "noneInRange": "所選範圍內沒有樣本",
+    "loadFailed": "圖表資料載入失敗",
     "pinned": "已定位 {{time}}",
     "pinPrev": "定位前移一個時段",
     "pinNext": "定位後移一個時段",

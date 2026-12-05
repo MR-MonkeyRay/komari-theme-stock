@@ -35,6 +35,7 @@
     "loadFailed": "Knoten laden fehlgeschlagen",
     "loadFailedHint": "Prüfen, ob das Komari-Backend erreichbar ist oder die Website im privaten Modus läuft.",
     "komariTooOld": "Dieses Theme erfordert Komari {{version}} oder neuer.",
+    "missingMethods": "Vom Server nicht unterstützt: {{methods}}",
     "loginToView": "Zum Anzeigen anmelden"
   },
   "top": {
@@ -285,6 +286,7 @@
     "change": "Änd",
     "noSamples": "Keine Messwerte gemeldet",
     "noneInRange": "Keine Messwerte im gewählten Zeitraum",
+    "loadFailed": "Diagrammdaten konnten nicht geladen werden",
     "pinned": "Markiert bei {{time}}",
     "pinPrev": "Markierung um eine Periode früher setzen",
     "pinNext": "Markierung um eine Periode später setzen",

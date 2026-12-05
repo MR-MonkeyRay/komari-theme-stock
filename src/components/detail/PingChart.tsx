@@ -164,6 +164,10 @@ export interface PingChartProps {
   loading?: boolean
   /** Showing the previous range of this node while the new one loads. */
   stale?: boolean
+  /** True when the latency history request failed with no cached lines to show. */
+  failed?: boolean
+  retrying?: boolean
+  onRetry?: () => void
   offline?: boolean
   rangeKey: string
   /** The readings over the chart, kept by the panel: it knows the range's stats and the chips. */
@@ -174,7 +178,7 @@ export interface PingChartProps {
   onHover?: (time: number | null) => void
 }
 
-export default function PingChart({ lines, interval, selected, loading, stale, offline, rangeKey, legend, legendPinned, onHover }: PingChartProps) {
+export default function PingChart({ lines, interval, selected, loading, stale, failed, retrying, onRetry, offline, rangeKey, legend, legendPinned, onHover }: PingChartProps) {
   const { t, i18n } = useTranslation()
   const host = useRef<HTMLDivElement>(null)
   const chart = useRef<IChartApi | null>(null)
@@ -433,11 +437,13 @@ export default function PingChart({ lines, interval, selected, loading, stale, o
   }
 
   const one = selected !== null ? lines.find((l) => l.id === selected) : undefined
+  const showFailed = !!failed && !hasData
+  const showLoading = !!loading && !hasData && !showFailed
 
   return (
     <div className={clsx('kline ping-chart', offline && 'is-offline', stale && 'is-stale')}>
       <div className={clsx('kline-legend ping-legend num', legendPinned && 'is-pinned')} aria-hidden="true">
-        {hasData ? legend : <span className="dim">{loading ? t('common.loading') : t('ping.noSamples')}</span>}
+        {hasData ? legend : showFailed ? null : <span className="dim">{loading ? t('common.loading') : t('ping.noSamples')}</span>}
       </div>
       <div
         ref={host}
@@ -460,8 +466,18 @@ export default function PingChart({ lines, interval, selected, loading, stale, o
           if (useChartSync.getState().time === null) report.current?.(null)
         }}
       />
-      {loading && !hasData && <div className="kline-skeleton skeleton" aria-hidden="true" />}
-      {offline && <span className="kline-watermark">{t('chart.offline')}</span>}
+      {showLoading && <div className="kline-skeleton skeleton" aria-hidden="true" />}
+      {showFailed && (
+        <div className="chart-error" role="alert">
+          <span className="dim">{t('chart.loadFailed')}</span>
+          {onRetry && (
+            <button type="button" className="tool-btn" onClick={onRetry} disabled={retrying}>
+              {retrying ? t('common.retrying') : t('common.retry')}
+            </button>
+          )}
+        </div>
+      )}
+      {offline && !showFailed && <span className="kline-watermark">{t('chart.offline')}</span>}
       <span className="sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
       </span>

@@ -5,12 +5,13 @@ import { sessionState, useExpiryLeadDays, useLatestStatus, useMe, useMetricDefin
 import { useAppearance } from './lib/appearance'
 import { isPlainShortcut } from './lib/keys'
 import { buildRows, connState, useHeld, useNow } from './lib/model'
-import { describeLoadError, isAuthDenied } from './lib/rpc'
+import { describeLoadError, isAuthDenied, isMethodNotFound } from './lib/rpc'
 import { readSiteSettings, resolvePrefs, usePrefs, type ThemeSettings } from './lib/settings'
 import { IndexStrip, StatusBar, TopBar } from './components/Chrome'
 import { bulletins, summarize } from './lib/market'
 import { boardView, useBoardQuery, useHeldOrder, type Quick } from './lib/board'
 import { CrashBoundary } from './components/CrashBoundary'
+import { KomariVersionNotice } from './components/KomariVersionNotice'
 import { QuoteBoard, type BoardExtras } from './components/QuoteBoard'
 import type { DetailLoadError } from './components/detail/NodeDetail'
 
@@ -119,7 +120,8 @@ export default function App() {
   const boardRows = useHeld(rows, holdBoard, admin)
 
   const minute = useNow(60_000)
-  const liveExtras: BoardExtras = useMemo(() => ({ sparks: sparks.data, traffic, minute }), [sparks.data, traffic, minute])
+  const sparksState = sparks.data !== undefined ? 'ready' : sparks.isError ? 'error' : 'loading'
+  const liveExtras: BoardExtras = useMemo(() => ({ sparks: sparks.data, sparksState, traffic, minute }), [sparks.data, sparksState, traffic, minute])
   const extras = useHeld(liveExtras, holdBoard, admin)
 
   const liveMarket = useMemo(() => {
@@ -185,6 +187,8 @@ export default function App() {
       <TopBar siteName={siteName} conn={conn} retrying={retrying} updatedAt={status.dataUpdatedAt} onRetry={retry} refreshSeconds={settings.refreshSeconds} me={admin ? me.data : undefined} mePending={me.isPending} appearance={appearance} onAppearance={setAppearance} />
       <IndexStrip m={market} loading={loading} quick={query.quick} onQuick={onQuick} />
       <main className="page">
+        {/* Skip the banner only when the full-page error panel itself is already displaying the -32601 notice. */}
+        {!(loadError && isMethodNotFound(loadErrorObj)) && <KomariVersionNotice />}
         {loadError ? (
           <section className="panel error-panel">
             <h1>{t('app.loadFailed')}</h1>

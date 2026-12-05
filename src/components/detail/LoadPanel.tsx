@@ -21,7 +21,7 @@ const fmtLoad = (v: number) => v.toFixed(2)
  * Last in the side column: on a desktop it takes the row of the memory and disk charts, level with
  * them (see .chart-load).
  */
-export function LoadPanel({ r, h, look, loading, stale, rangeKey }: { r: Row; h: HistoryResult | undefined; look: ChartStyle; loading: boolean; stale: boolean; rangeKey: string }) {
+export function LoadPanel({ r, h, look, loading, stale, failed, retrying, onRetry, rangeKey }: { r: Row; h: HistoryResult | undefined; look: ChartStyle; loading: boolean; stale: boolean; failed?: boolean; retrying?: boolean; onRetry?: () => void; rangeKey: string }) {
   const { t } = useTranslation()
   const uuid = r.node.uuid
   const st = r.online ? r.status : undefined
@@ -61,7 +61,7 @@ export function LoadPanel({ r, h, look, loading, stale, rangeKey }: { r: Row; h:
         </span>
       </div>
       <LazyBox kind="chart">
-        <KLineChart look={look} slots={slots} interval={h?.interval} format={fmtLoad} zero level={level} overlay={overlay} loading={loading} stale={stale} offline={!r.online} label={t('detail.loadTitle')} rangeKey={rangeKey} />
+        <KLineChart look={look} slots={slots} interval={h?.interval} format={fmtLoad} zero level={level} overlay={overlay} loading={loading} stale={stale} failed={failed} retrying={retrying} onRetry={onRetry} offline={!r.online} label={t('detail.loadTitle')} rangeKey={rangeKey} />
       </LazyBox>
     </section>
   )

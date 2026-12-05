@@ -32,6 +32,7 @@
     "loadFailed": "Tidak dapat memuat node",
     "loadFailedHint": "Periksa apakah backend Komari dapat dijangkau, atau apakah situs sedang dalam mode privat.",
     "komariTooOld": "Tema ini memerlukan Komari {{version}} atau yang lebih baru.",
+    "missingMethods": "Tidak didukung server: {{methods}}",
     "loginToView": "Masuk untuk melihat"
   },
   "top": {
@@ -271,6 +272,7 @@
     "change": "Ubah",
     "noSamples": "Tidak ada sampel yang dilaporkan",
     "noneInRange": "Tidak ada sampel dalam rentang yang dipilih",
+    "loadFailed": "Tidak dapat memuat data grafik",
     "pinned": "Disematkan pada {{time}}",
     "pinPrev": "Pindahkan pin ke periode sebelumnya",
     "pinNext": "Pindahkan pin ke periode berikutnya",

@@ -35,6 +35,7 @@
     "loadFailed": "Não foi possível carregar os nós",
     "loadFailedHint": "Verifique se o backend do Komari está acessível ou se o site está em modo privado.",
     "komariTooOld": "Este tema requer o Komari {{version}} ou superior.",
+    "missingMethods": "Não suportado pelo servidor: {{methods}}",
     "loginToView": "Entre para ver"
   },
   "top": {
@@ -285,6 +286,7 @@
     "change": "Var",
     "noSamples": "Nenhuma amostra enviada",
     "noneInRange": "Nenhuma amostra no período selecionado",
+    "loadFailed": "Não foi possível carregar os dados do gráfico",
     "pinned": "Fixado em {{time}}",
     "pinPrev": "Mover o marcador um período antes",
     "pinNext": "Mover o marcador um período depois",

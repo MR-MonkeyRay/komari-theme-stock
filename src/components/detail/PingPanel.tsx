@@ -4,7 +4,7 @@ import clsx from 'clsx'
 import { ChevronDown } from 'lucide-react'
 import type { TFunction } from 'i18next'
 import type { Time } from 'lightweight-charts'
-import { lazy, useMemo, useState, type ReactNode } from 'react'
+import { lazy, useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { usePingHistory, usePingStats, usePingTasks } from '../../lib/api'
 import { finite, monthDayTime } from '../../lib/format'
@@ -30,8 +30,10 @@ const MAX_CHIPS = 4
 // Phones: a two-by-two grid of carrier cards; with more carriers the last cell opens the rest.
 const MAX_CARDS = 4
 
-function statsTitle(task: PingTask, s: PingTaskStats | undefined, t: TFunction) {
+function statsTitle(task: PingTask, s: PingTaskStats | undefined, t: TFunction, failed: boolean, pending: boolean) {
   const how = t('ping.probe', { type: task.type.toUpperCase(), count: task.interval })
+  if (failed && !s) return `${task.name} · ${how}\n${t('chart.loadFailed')}`
+  if (pending && !s) return `${task.name} · ${how}`
   if (!s || !s.valid) return `${task.name} · ${how}\n${t('ping.noSamples')}`
   return `${task.name} · ${how}\n${t('ping.stats', { latest: ms(s.latest), avg: ms(s.avg), min: ms(s.min), max: ms(s.max), sd: ms(s.stddev), loss: lossText(s.loss) })}`
 }
@@ -138,6 +140,13 @@ export function PingPanel({ uuid, range, refreshSeconds, offline, pick, onPick }
   const on = tasks.length > 0
   const history = usePingHistory(uuid, range, refreshSeconds, on)
   const stats = usePingStats(uuid, range, refreshSeconds, on)
+  const refetchHistory = history.refetch
+  const refetchStats = stats.refetch
+  const statsFailed = stats.isError
+  const retryPing = useCallback(() => {
+    void refetchHistory()
+    if (statsFailed) void refetchStats()
+  }, [refetchHistory, statsFailed, refetchStats])
   const [hover, setHover] = useState<number | null>(null)
 
   // Colors follow the task's place in Komari's whole list, so 电信 has the same color on every node.
@@ -275,7 +284,7 @@ export function PingPanel({ uuid, range, refreshSeconds, offline, pick, onPick }
                 const id = String(task.id)
                 const s = stats.data?.get(id)
                 return (
-                  <TipRoot key={id} content={statsTitle(task, s, t)}>
+                  <TipRoot key={id} content={statsTitle(task, s, t, stats.isError, stats.isPending)}>
                     <RadioGroup.Item value={id} asChild>
                       <TipTrigger type="button" className="ping-chip" aria-label={task.name} onClick={() => id === selected && tasks.length > 1 && choose(id)}>
                         <i style={{ background: `var(--ping-${(slots.get(id) ?? 0) + 1})` }} aria-hidden="true" />
@@ -320,8 +329,11 @@ export function PingPanel({ uuid, range, refreshSeconds, offline, pick, onPick }
           lines={lines}
           interval={h?.interval}
           selected={selected}
-          loading={history.isFetching && !h}
+          loading={history.isFetching && !h && !history.isError}
           stale={stale}
+          failed={history.isError && !h}
+          retrying={history.isFetching || (statsFailed && stats.isFetching)}
+          onRetry={retryPing}
           offline={offline}
           rangeKey={`${uuid}-${h?.range}`}
           onHover={setHover}

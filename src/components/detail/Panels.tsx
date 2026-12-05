@@ -465,7 +465,7 @@ function eventText(e: NodeEvent, t: TFunction) {
  * whatever the number of events and scrolls inside; with none only its head shows. `events` is null
  * when the events are turned off in the settings: the card then holds the strip alone.
  */
-export function EventsPanel({ events, now, top }: { events: NodeEvent[] | null; now: number; top: ReactNode }) {
+export function EventsPanel({ events, failed = false, now, top }: { events: NodeEvent[] | null; failed?: boolean; now: number; top: ReactNode }) {
   const { t } = useTranslation()
   // Dates are shown for every row as soon as one event is not from today, so the columns line up.
   const withDate = !!events?.some((e) => !sameDay(e.time, now))
@@ -475,7 +475,7 @@ export function EventsPanel({ events, now, top }: { events: NodeEvent[] | null; 
       {events && (
         <div className="panel-head compact events-head">
           <h3>{t('panel.events')}</h3>
-          <span className="panel-extra">{events.length ? t('panel.inferred') : t('panel.noEvents')}</span>
+          <span className="panel-extra">{failed ? t('chart.loadFailed') : events.length ? t('panel.inferred') : t('panel.noEvents')}</span>
         </div>
       )}
       {events && events.length > 0 && (
