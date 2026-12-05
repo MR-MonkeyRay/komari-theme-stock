@@ -64,7 +64,7 @@ gzip_types text/plain text/css text/javascript application/javascript applicatio
 
 # 放在对应的 server 块内
 location ~* ^/assets/.+-[A-Za-z0-9_-]{8}\.(js|css|woff2|svg)$ {
-    proxy_pass http://127.0.0.1:25774; # 复用你现有的 Komari 上游地址
+    proxy_pass http://127.0.0.1:25774; # 与现有 location 相同的 Komari 上游地址，proxy_set_header 等设置也一并照抄
     add_header Cache-Control "public, max-age=31536000, immutable";
 }
 ```

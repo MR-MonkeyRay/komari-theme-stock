@@ -64,7 +64,7 @@ gzip_types text/plain text/css text/javascript application/javascript applicatio
 
 # Inside your server block
 location ~* ^/assets/.+-[A-Za-z0-9_-]{8}\.(js|css|woff2|svg)$ {
-    proxy_pass http://127.0.0.1:25774; # reuse your existing Komari upstream
+    proxy_pass http://127.0.0.1:25774; # same upstream as your existing location; copy its proxy_set_header lines too
     add_header Cache-Control "public, max-age=31536000, immutable";
 }
 ```
