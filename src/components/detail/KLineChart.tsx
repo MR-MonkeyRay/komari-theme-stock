@@ -58,6 +58,8 @@ export interface KLineProps {
   sub?: SubPane
   onSub?: (s: SubPane) => void
   conn?: ConnPoint[] | null
+  connRetrying?: boolean
+  onRetryConn?: () => void
   /** Candles (K 线) or a line of bucket averages (分时). */
   look?: ChartStyle
   marks?: ChartMark[]
@@ -82,6 +84,10 @@ export interface KLineProps {
   loading?: boolean
   /** Showing the previous range of this node while the new one loads: dimmed, with a progress bar. */
   stale?: boolean
+  /** True when the chart's data request failed with no cached candles to show. */
+  failed?: boolean
+  retrying?: boolean
+  onRetry?: () => void
   offline?: boolean
   label: string
   rangeKey: string
@@ -93,7 +99,7 @@ interface Hover {
   volume?: Volume
 }
 
-export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, look = 'candle', marks, format, minMove, interval, percent, zero, level, overlay, ma, loading, stale, offline, label, rangeKey }: KLineProps) {
+export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, connRetrying, onRetryConn, look = 'candle', marks, format, minMove, interval, percent, zero, level, overlay, ma, loading, stale, failed, retrying, onRetry, offline, label, rangeKey }: KLineProps) {
   const { t, i18n } = useTranslation()
   const host = useRef<HTMLDivElement>(null)
   const chart = useRef<IChartApi | null>(null)
@@ -621,8 +627,11 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
     </span>
   )
 
+  const showFailed = !!failed && !candles.length
+  const showLoading = !!loading && !candles.length && !showFailed
+
   return (
-    <div className={clsx('kline', offline && 'is-offline', loading && !candles.length && 'is-loading', stale && 'is-stale')}>
+    <div className={clsx('kline', offline && 'is-offline', showLoading && 'is-loading', stale && 'is-stale')}>
       <div className={clsx('kline-legend num', onPin && 'is-pinned')} aria-hidden="true" ref={legend}>
         {gap ? (
           <>
@@ -678,7 +687,7 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
               </span>
             )}
           </>
-        ) : (
+        ) : showFailed ? null : (
           <span className="dim">{loading ? t('common.loading') : t('chart.noneInRange')}</span>
         )}
       </div>
@@ -714,22 +723,29 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
             </RadioGroup.Root>
           )}
           {sub === 'conn' ? (
-            <span className="sub-read" aria-hidden="true">
-              {cn && (cn.tcp !== null || cn.udp !== null) ? (
-                <>
-                  <span className="lg-tag">{t('panel.total')}</span>
-                  <b>{Math.round((cn.tcp ?? 0) + (cn.udp ?? 0))}</b>
-                  <span className="lg-tcp">
-                    TCP <b>{cn.tcp === null ? '—' : Math.round(cn.tcp)}</b>
-                  </span>
-                  <span className="lg-udp">
-                    UDP <b>{cn.udp === null ? '—' : Math.round(cn.udp)}</b>
-                  </span>
-                </>
-              ) : (
-                <span className="dim">{conn ? t('chart.noConn') : conn === null ? t('chart.connFailed') : t('common.loading')}</span>
+            <>
+              <span className="sub-read" aria-hidden="true">
+                {cn && (cn.tcp !== null || cn.udp !== null) ? (
+                  <>
+                    <span className="lg-tag">{t('panel.total')}</span>
+                    <b>{Math.round((cn.tcp ?? 0) + (cn.udp ?? 0))}</b>
+                    <span className="lg-tcp">
+                      TCP <b>{cn.tcp === null ? '—' : Math.round(cn.tcp)}</b>
+                    </span>
+                    <span className="lg-udp">
+                      UDP <b>{cn.udp === null ? '—' : Math.round(cn.udp)}</b>
+                    </span>
+                  </>
+                ) : (
+                  <span className="dim">{conn ? t('chart.noConn') : conn === null ? t('chart.connFailed') : t('common.loading')}</span>
+                )}
+              </span>
+              {conn === null && onRetryConn && (
+                <button type="button" className="sub-retry" onClick={onRetryConn} disabled={connRetrying}>
+                  {connRetrying ? t('common.retrying') : t('common.retry')}
+                </button>
               )}
-            </span>
+            </>
           ) : (
           <span className="sub-read" aria-hidden="true">
           <span className="lg-tag">{t('panel.total')}</span>
@@ -759,8 +775,18 @@ export default function KLineChart({ slots, volume, sub = 'vol', onSub, conn, lo
           )}
         </div>
       )}
-      {loading && !candles.length && <div className="kline-skeleton skeleton" aria-hidden="true" />}
-      {offline && <span className="kline-watermark">{t('chart.offline')}</span>}
+      {showLoading && <div className="kline-skeleton skeleton" aria-hidden="true" />}
+      {showFailed && (
+        <div className="chart-error" role="alert">
+          <span className="dim">{t('chart.loadFailed')}</span>
+          {onRetry && (
+            <button type="button" className="tool-btn" onClick={onRetry} disabled={retrying}>
+              {retrying ? t('common.retrying') : t('common.retry')}
+            </button>
+          )}
+        </div>
+      )}
+      {offline && !showFailed && <span className="kline-watermark">{t('chart.offline')}</span>}
       <span className="sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
       </span>

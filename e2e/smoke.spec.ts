@@ -122,6 +122,72 @@ test('empty scenario renders cleanly without errors', async ({ page }) => {
   errors.assertNone()
 })
 
+test('old-komari scenario shows the version notice on board and drawer, and charts show a failed state with retry', async ({ page }) => {
+  await page.goto('/__mock/scenario/old-komari')
+
+  // Board still loads normally while showing the non-blocking version notice.
+  await expect(page.getByRole('button', { name: /HKG-01.*view details/i })).toBeVisible()
+  const boardNotice = page.locator('main .compat-notice')
+  await expect(boardNotice).toBeVisible()
+  await expect(boardNotice).toContainText('This theme requires Komari 1.4.3 or newer.')
+  await expect(boardNotice).toContainText('public:queryMetrics')
+
+  // Opening a node shows the notice inside the drawer and failed states (never "no samples") on every chart.
+  await page.getByRole('button', { name: /HKG-01.*view details/i }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toBeVisible()
+
+  const drawerNotice = dialog.locator('.compat-notice')
+  await expect(drawerNotice).toBeVisible()
+  await expect(drawerNotice).toContainText('This theme requires Komari 1.4.3 or newer.')
+  await expect(drawerNotice).toContainText('public:getPingMetricStats')
+
+  // CPU, ping, memory, disk and load charts each show the failed state with a Retry action.
+  const chartErrors = dialog.locator('.chart-error')
+  await expect(chartErrors).toHaveCount(5)
+  for (let i = 0; i < 5; i++) {
+    await expect(chartErrors.nth(i)).toContainText("Couldn't load chart data")
+    await expect(chartErrors.nth(i).getByRole('button', { name: /^Retry$/i })).toBeVisible()
+  }
+  await expect(dialog.locator('.uptime-error')).toContainText("Couldn't load chart data")
+  await expect(dialog).not.toContainText('No samples in the selected range')
+  await expect(dialog).not.toContainText('No latency samples in the selected range')
+})
+
+test('transient chart failure shows retry and recovers when the request succeeds again', async ({ page }) => {
+  let failMetrics = true
+  await page.route('**/api/rpc2', async (route) => {
+    const raw = route.request().postData() ?? ''
+    if (failMetrics && raw.includes('public:queryMetrics')) {
+      const parsed = JSON.parse(raw) as { id?: number; method?: string } | { id?: number; method?: string }[]
+      const errorFor = (id: number | undefined) => ({
+        jsonrpc: '2.0',
+        id: id ?? null,
+        error: { code: -32602, message: 'simulated chart error' },
+      })
+      const body = Array.isArray(parsed) ? parsed.map((item) => errorFor(item.id)) : errorFor(parsed.id)
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
+    }
+    return route.continue()
+  })
+
+  await page.goto('/')
+  await page.getByRole('button', { name: /HKG-01.*view details/i }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.locator('.chart-error')).toHaveCount(5)
+  // Non-32601 errors must not trigger the older-Komari notice.
+  await expect(dialog.locator('.compat-notice')).toHaveCount(0)
+
+  failMetrics = false
+  await dialog.locator('.chart-main .chart-error').getByRole('button', { name: /^Retry$/i }).click()
+  await expect(dialog.locator('.chart-main .chart-error')).toHaveCount(0)
+  await expect(dialog.locator('.chart-mini .chart-error')).toHaveCount(0)
+  await expect(dialog.locator('.chart-load .chart-error')).toHaveCount(0)
+
+  await dialog.locator('.chart-ping .chart-error').getByRole('button', { name: /^Retry$/i }).click()
+  await expect(dialog.locator('.chart-ping .chart-error')).toHaveCount(0)
+})
+
 test.describe('phone viewport', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 

@@ -7,7 +7,7 @@ import './styles/board.css'
 import './styles/detail.css'
 
 import * as Tooltip from '@radix-ui/react-tooltip'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { LazyMotion, MotionConfig } from 'motion/react'
 import { NuqsAdapter } from 'nuqs/adapters/react-router/v8'
 import { StrictMode } from 'react'
@@ -16,11 +16,15 @@ import { BrowserRouter } from 'react-router'
 import App from './App.tsx'
 import { CrashBoundary } from './components/CrashBoundary'
 import { i18nReady } from './i18n'
-import { isPermanent } from './lib/rpc'
+import { isPermanent, recordRpcError } from './lib/rpc'
 
 const loadMotionFeatures = () => import('./components/motionFeatures').then((m) => m.default)
 
 const queryClient = new QueryClient({
+  // Watch every query and mutation in one place so a -32601 (Method not found) from any feature
+  // — including charts, sparklines, or ping stats — surfaces the minimum Komari version notice.
+  queryCache: new QueryCache({ onError: recordRpcError }),
+  mutationCache: new MutationCache({ onError: recordRpcError }),
   defaultOptions: {
     queries: {
       retry: (failureCount, error) => !isPermanent(error) && failureCount < 2,

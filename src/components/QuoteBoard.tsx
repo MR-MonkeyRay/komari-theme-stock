@@ -17,6 +17,7 @@ import { Flag, Meter, Pair, Segmented, Sparkline, Tick, Tip } from './primitives
 // second (the "x s ago" label keeps its own clock), so a large board stays cheap between refreshes.
 export interface BoardExtras {
   sparks: Sparks | undefined
+  sparksState: 'loading' | 'ready' | 'error'
   traffic: NodeTraffic | undefined
   /** Current time, refreshed once a minute: moves the 1h trails of nodes that stopped reporting. */
   minute: number
@@ -107,7 +108,7 @@ function MetricCell({ r, k, x, showSpark, title }: { r: Row; k: BoardMetric; x: 
             </Tip>
           )}
         </span>
-        {trail ? <Sparkline trail={trail} minSpan={MIN_SPAN[k]} stopped={!r.online} /> : <Meter value={value} />}
+        {trail ? <Sparkline trail={trail} minSpan={MIN_SPAN[k]} stopped={!r.online} state={x.sparksState} /> : <Meter value={value} />}
       </span>
     </Tip>
   )

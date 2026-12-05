@@ -32,6 +32,7 @@
     "loadFailed": "노드를 불러올 수 없습니다",
     "loadFailedHint": "Komari 백엔드에 접속할 수 있는지, 또는 사이트가 비공개 모드인지 확인하세요.",
     "komariTooOld": "이 테마는 Komari {{version}} 이상이 필요합니다.",
+    "missingMethods": "서버 미지원: {{methods}}",
     "loginToView": "로그인 후 보기"
   },
   "top": {
@@ -271,6 +272,7 @@
     "change": "변화",
     "noSamples": "보고된 샘플 없음",
     "noneInRange": "선택한 범위에 샘플이 없습니다",
+    "loadFailed": "차트 데이터를 불러올 수 없습니다",
     "pinned": "{{time}}에 고정됨",
     "pinPrev": "고정 위치를 이전 구간으로 이동",
     "pinNext": "고정 위치를 다음 구간으로 이동",

@@ -32,6 +32,7 @@
     "loadFailed": "ノードを読み込めません",
     "loadFailedHint": "Komari バックエンドにアクセスできるか、サイトがプライベートモードになっていないかを確認してください。",
     "komariTooOld": "このテーマには Komari {{version}} 以降が必要です。",
+    "missingMethods": "サーバー未対応：{{methods}}",
     "loginToView": "ログインして表示"
   },
   "top": {
@@ -271,6 +272,7 @@
     "change": "変化",
     "noSamples": "報告サンプルなし",
     "noneInRange": "選択範囲にサンプルがありません",
+    "loadFailed": "チャートデータを読み込めません",
     "pinned": "{{time}} にピン留め中",
     "pinPrev": "ピンを1区間前に移動",
     "pinNext": "ピンを1区間後ろに移動",

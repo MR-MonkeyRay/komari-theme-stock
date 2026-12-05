@@ -35,6 +35,7 @@
     "loadFailed": "Impossible de charger les nœuds",
     "loadFailedHint": "Vérifiez que le backend Komari est accessible, ou si le site est en mode privé.",
     "komariTooOld": "Ce thème nécessite Komari {{version}} ou une version plus récente.",
+    "missingMethods": "Non pris en charge par le serveur : {{methods}}",
     "loginToView": "Connectez-vous pour afficher"
   },
   "top": {
@@ -285,6 +286,7 @@
     "change": "Var",
     "noSamples": "Aucun échantillon remonté",
     "noneInRange": "Aucun échantillon dans la plage sélectionnée",
+    "loadFailed": "Impossible de charger les données du graphique",
     "pinned": "Épinglé à {{time}}",
     "pinPrev": "Reculer l'épingle d'une période",
     "pinNext": "Avancer l'épingle d'une période",
