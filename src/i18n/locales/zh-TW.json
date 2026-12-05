@@ -31,6 +31,7 @@
   "app": {
     "loadFailed": "無法載入節點",
     "loadFailedHint": "請檢查 Komari 後端是否可連線，或網站是否開啟了私人模式。",
+    "komariTooOld": "此主題需要 Komari {{version}} 或更新版本。",
     "loginToView": "登入後查看"
   },
   "top": {

@@ -34,6 +34,7 @@
   "app": {
     "loadFailed": "Knoten laden fehlgeschlagen",
     "loadFailedHint": "Prüfen, ob das Komari-Backend erreichbar ist oder die Website im privaten Modus läuft.",
+    "komariTooOld": "Dieses Theme erfordert Komari {{version}} oder neuer.",
     "loginToView": "Zum Anzeigen anmelden"
   },
   "top": {

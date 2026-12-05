@@ -34,6 +34,7 @@
   "app": {
     "loadFailed": "No se pudieron cargar los nodos",
     "loadFailedHint": "Comprueba que el backend de Komari sea accesible o si el sitio está en modo privado.",
+    "komariTooOld": "Este tema requiere Komari {{version}} o una versión posterior.",
     "loginToView": "Inicia sesión para ver"
   },
   "top": {

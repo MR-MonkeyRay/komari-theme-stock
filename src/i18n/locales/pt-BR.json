@@ -34,6 +34,7 @@
   "app": {
     "loadFailed": "Não foi possível carregar os nós",
     "loadFailedHint": "Verifique se o backend do Komari está acessível ou se o site está em modo privado.",
+    "komariTooOld": "Este tema requer o Komari {{version}} ou superior.",
     "loginToView": "Entre para ver"
   },
   "top": {

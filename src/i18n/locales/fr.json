@@ -34,6 +34,7 @@
   "app": {
     "loadFailed": "Impossible de charger les nœuds",
     "loadFailedHint": "Vérifiez que le backend Komari est accessible, ou si le site est en mode privé.",
+    "komariTooOld": "Ce thème nécessite Komari {{version}} ou une version plus récente.",
     "loginToView": "Connectez-vous pour afficher"
   },
   "top": {

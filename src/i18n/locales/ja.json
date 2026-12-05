@@ -31,6 +31,7 @@
   "app": {
     "loadFailed": "ノードを読み込めません",
     "loadFailedHint": "Komari バックエンドにアクセスできるか、サイトがプライベートモードになっていないかを確認してください。",
+    "komariTooOld": "このテーマには Komari {{version}} 以降が必要です。",
     "loginToView": "ログインして表示"
   },
   "top": {

@@ -3,12 +3,12 @@ import * as Popover from '@radix-ui/react-popover'
 import * as RadioGroup from '@radix-ui/react-radio-group'
 import * as Switch from '@radix-ui/react-switch'
 import { ChevronDown, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LANGUAGES, setLanguageChoice, useLanguageChoice, type Lang } from '../i18n'
-import { fitRange, useAvailableRanges } from '../lib/api'
+import { fitRange, useAvailableRanges, usePublicSettings } from '../lib/api'
 import { useIsPhone } from '../lib/media'
-import { isDefaultPrefs, REFRESH_OPTIONS, usePrefs, type ChartStyle, type Range } from '../lib/settings'
+import { isDefaultPrefs, readSiteSettings, REFRESH_OPTIONS, resolvePrefs, siteDefaults, usePrefs, type ChartStyle, type Range } from '../lib/settings'
 import { Segmented, TipRoot, TipTrigger } from './primitives'
 
 // Visitor display preferences: a popover under the top-bar button on desktop, a bottom sheet on
@@ -99,9 +99,22 @@ function ConventionCards({ redUp, onChange, labelledBy, describedBy }: { redUp: 
   )
 }
 
+function useEffectivePrefs() {
+  const pub = usePublicSettings()
+  const pubReady = !pub.isPending || pub.failureCount > 0
+  const site = useMemo(() => readSiteSettings(pub.data), [pub.data])
+  const defaults = useMemo(() => siteDefaults(site), [site])
+  const overrides = usePrefs((s) => s.overrides)
+  const update = usePrefs((s) => s.update)
+  const reset = usePrefs((s) => s.reset)
+  const prefs = useMemo(() => resolvePrefs(overrides, site), [overrides, site])
+  const custom = pubReady && !isDefaultPrefs(prefs, defaults)
+  return { prefs, update, reset, custom }
+}
+
 function PrefsForm() {
   const { t } = useTranslation()
-  const p = usePrefs()
+  const { prefs: p, update } = useEffectivePrefs()
   // Only ranges this site keeps data for; a stored longer one shows as the longest available.
   const available = useAvailableRanges()
   return (
@@ -112,22 +125,22 @@ function PrefsForm() {
       <section className="pref-section" aria-label={t('settings.market')}>
         <h3 className="pref-section-title">{t('settings.market')}</h3>
         <Field label={t('settings.convention')} note={t('settings.conventionNote')}>
-          {(ids) => <ConventionCards redUp={p.redUp} onChange={(redUp) => p.update({ redUp })} labelledBy={ids.label} describedBy={ids.note} />}
+          {(ids) => <ConventionCards redUp={p.redUp} onChange={(redUp) => update({ redUp })} labelledBy={ids.label} describedBy={ids.note} />}
         </Field>
-        <SwitchField label={t('settings.sparkline')} note={t('settings.sparklineNote')} checked={p.showSparkline} onChange={(showSparkline) => p.update({ showSparkline })} />
+        <SwitchField label={t('settings.sparkline')} note={t('settings.sparklineNote')} checked={p.showSparkline} onChange={(showSparkline) => update({ showSparkline })} />
         <Field label={t('settings.refresh')}>
-          {(ids) => <Segmented className="seg-fill" value={String(p.refreshSeconds)} options={REFRESH} onChange={(v) => p.update({ refreshSeconds: Number(v) })} labelledBy={ids.label} format={(v) => `${v}s`} />}
+          {(ids) => <Segmented className="seg-fill" value={String(p.refreshSeconds)} options={REFRESH} onChange={(v) => update({ refreshSeconds: Number(v) })} labelledBy={ids.label} format={(v) => `${v}s`} />}
         </Field>
       </section>
       <section className="pref-section" aria-label={t('settings.detail')}>
         <h3 className="pref-section-title">{t('settings.detail')}</h3>
         <Field label={t('settings.range')} note={t('settings.rangeNote')}>
-          {(ids) => <Segmented<Range> className="seg-fill" value={fitRange(p.defaultRange, available)} options={available.ranges} onChange={(defaultRange) => p.update({ defaultRange })} labelledBy={ids.label} />}
+          {(ids) => <Segmented<Range> className="seg-fill" value={fitRange(p.defaultRange, available)} options={available.ranges} onChange={(defaultRange) => update({ defaultRange })} labelledBy={ids.label} />}
         </Field>
         <Field label={t('settings.chartStyle')} note={t('settings.chartStyleNote')}>
-          {(ids) => <Segmented<ChartStyle> className="seg-fill" value={p.chartStyle} options={CHART_STYLES} onChange={(chartStyle) => p.update({ chartStyle })} labelledBy={ids.label} format={(v) => (v === 'line' ? t('common.line') : t('common.candle'))} />}
+          {(ids) => <Segmented<ChartStyle> className="seg-fill" value={p.chartStyle} options={CHART_STYLES} onChange={(chartStyle) => update({ chartStyle })} labelledBy={ids.label} format={(v) => (v === 'line' ? t('common.line') : t('common.candle'))} />}
         </Field>
-        <SwitchField label={t('settings.events')} note={t('settings.eventsNote')} checked={p.showEvents} onChange={(showEvents) => p.update({ showEvents })} />
+        <SwitchField label={t('settings.events')} note={t('settings.eventsNote')} checked={p.showEvents} onChange={(showEvents) => update({ showEvents })} />
       </section>
     </div>
   )
@@ -135,8 +148,7 @@ function PrefsForm() {
 
 function Panel({ title, close }: { title: ReactNode; close: ReactNode }) {
   const { t } = useTranslation()
-  const custom = usePrefs((s) => !isDefaultPrefs(s))
-  const reset = usePrefs((s) => s.reset)
+  const { custom, reset } = useEffectivePrefs()
   return (
     <>
       <header className="settings-head">
@@ -159,7 +171,7 @@ export function SettingsButton() {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const phone = useIsPhone()
-  const custom = usePrefs((s) => !isDefaultPrefs(s))
+  const { custom } = useEffectivePrefs()
   const title = t('settings.title')
   const hint = custom ? t('settings.titleCustom') : title
   const trigger = (

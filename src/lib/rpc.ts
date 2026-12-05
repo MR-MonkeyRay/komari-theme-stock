@@ -17,6 +17,9 @@ export class RpcError extends Error {
 const AUTH_DENIED_CODES = new Set([401, 403, -32040, -32041])
 const PERMANENT_CODES = new Set([...AUTH_DENIED_CODES, 404, -32044, -32050, -32601, -32602])
 
+/** Oldest Komari release with every RPC method, response field, and manifest feature this theme uses. */
+export const MIN_KOMARI_VERSION = '1.4.3'
+
 /** True when Komari rejected the request for lack of a valid session or permission. */
 export function isAuthDenied(error: unknown): boolean {
   return error instanceof RpcError && AUTH_DENIED_CODES.has(error.code)
@@ -25,6 +28,29 @@ export function isAuthDenied(error: unknown): boolean {
 /** True for errors a retry cannot fix (auth, permission, missing method/resource, bad params). */
 export function isPermanent(error: unknown): boolean {
   return error instanceof RpcError && PERMANENT_CODES.has(error.code)
+}
+
+/** True when Komari answered with JSON-RPC -32601 (Method not found), usually an older server. */
+export function isMethodNotFound(error: unknown): boolean {
+  return error instanceof RpcError && error.code === -32601
+}
+
+export interface LoadErrorCopy {
+  message: string
+  detail: string | null
+}
+
+/**
+ * Formats a load error for the board and drawer error views. A -32601 reply means the server lacks
+ * an RPC method this theme calls, so return a plain minimum-version notice and keep the raw server
+ * text as secondary detail.
+ */
+export function describeLoadError(error: unknown, versionNotice: (version: string) => string): LoadErrorCopy {
+  const raw = error instanceof Error ? error.message.trim() : ''
+  if (isMethodNotFound(error)) {
+    return { message: versionNotice(MIN_KOMARI_VERSION), detail: raw || null }
+  }
+  return { message: raw, detail: null }
 }
 
 let nextId = 1
