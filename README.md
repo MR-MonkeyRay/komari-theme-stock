@@ -62,6 +62,14 @@ npm run dev:mock
 
 Open the address printed by Vite to see 23 public mock nodes without a Komari backend. Select **Log in** to see the simulated admin view, or visit `/__mock/logout` to return to the guest view.
 
+To test edge cases seen on real sites, switch the mock scenario per browser via `/__mock/scenario/<name>` (sets a cookie and redirects to `/`) or visit `/__mock/scenario/default` to clear it:
+
+- `short-retention`: reports `retention_days: 1` and trims metric history to 1 day (partial traffic sums, shorter availability strip and ranges).
+- `private`: sets `private_site: true` and denies guest API calls until you sign in.
+- `empty`: returns no nodes.
+- `rpc-error`: fails `common:getNodesLatestStatus` with a server error so the load-error panel shows.
+- `old-komari`: answers JSON-RPC `-32601` (Method not found) for `public:queryMetrics` and `public:getPingMetricStats`.
+
 To develop against a running Komari backend, use the Vite proxy. Replace the address if your backend listens elsewhere:
 
 ```bash

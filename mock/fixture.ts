@@ -441,7 +441,11 @@ interface QueryParams {
   aggregation?: string
 }
 
-export function queryMetrics(p: QueryParams, admin = false) {
+export interface QueryOptions {
+  retentionDays?: number
+}
+
+export function queryMetrics(p: QueryParams, admin = false, opts: QueryOptions = {}) {
   const keys = (p.metric_keys ?? (p.metric_key ? [p.metric_key] : [])) as MetricKey[]
   const ids = p.entity_ids ?? (p.entity_id ? [p.entity_id] : [])
   const end = p.end ? Date.parse(p.end) : Date.now()
@@ -449,8 +453,11 @@ export function queryMetrics(p: QueryParams, admin = false) {
   const maxPoints = p.max_points ?? 500
   const span = (end - start) / 1000
   const min = span > 6 * 3600 + 60 ? 300 : 60
-  const retainedFrom = Date.now() - HOURLY_RETENTION
-  const beyond = start < retainedFrom
+  const retentionDays = opts.retentionDays
+  const now = Date.now()
+  const hourlyFloor = now - HOURLY_RETENTION
+  const beyond = start < hourlyFloor
+  const customFloor = retentionDays !== undefined ? now - retentionDays * DAY : null
   const auto = NICE.find((n) => n >= Math.max(min, span / maxPoints)) ?? 86400
   const agg = p.aggregation ?? 'avg'
   const series = []
@@ -460,20 +467,24 @@ export function queryMetrics(p: QueryParams, admin = false) {
       if (i < 0 || !visible(i, admin)) continue
       if (key.startsWith('ping.')) {
         if (!specs[i].ping) continue
-        for (const s of pingSeries(i, key, start, end, auto, agg))
-          series.push({ metric_key: key, entity_id: id, type: 'gauge', retention_days: PING_RETENTION_DAYS, downsampled: true, downsample_algorithm: agg, max_points: maxPoints, interval_seconds: auto, count: s.points.length, ...s })
+        const pingRetention = retentionDays !== undefined ? Math.min(PING_RETENTION_DAYS, retentionDays) : PING_RETENTION_DAYS
+        const pingStart = customFloor !== null ? Math.max(start, customFloor) : start
+        for (const s of pingSeries(i, key, pingStart, end, auto, agg))
+          series.push({ metric_key: key, entity_id: id, type: 'gauge', retention_days: pingRetention, downsampled: true, downsample_algorithm: agg, max_points: maxPoints, interval_seconds: auto, count: s.points.length, ...s })
         continue
       }
       const points = []
       const trimmed = !key.startsWith('traffic.')
+      const sampleFloor = customFloor !== null ? customFloor : trimmed ? hourlyFloor : -Infinity
       const interval = trimmed && beyond ? 86400 : auto
-      const firstBucket = Math.floor(start / 1000 / interval) * interval
+      const loopStart = Math.max(start, sampleFloor)
+      const firstBucket = Math.floor(loopStart / 1000 / interval) * interval
       for (let b = firstBucket; b * 1000 < end; b += interval) {
         const values: number[] = []
         const step = Math.max(SAMPLE_SECONDS, interval / 240)
         for (let t = b; t < b + interval; t += step) {
           const ms = t * 1000
-          if (ms < start || ms > end || !reporting(i, ms) || (trimmed && ms < retainedFrom)) continue
+          if (ms < start || ms > end || !reporting(i, ms) || ms < sampleFloor) continue
           values.push(value(i, key, ms))
         }
         if (!values.length) continue
@@ -490,7 +501,7 @@ export function queryMetrics(p: QueryParams, admin = false) {
         metric_key: key,
         entity_id: id,
         type: 'gauge',
-        retention_days: 31,
+        retention_days: retentionDays ?? 31,
         downsampled: true,
         downsample_algorithm: agg,
         max_points: maxPoints,
@@ -510,7 +521,7 @@ export function queryMetrics(p: QueryParams, admin = false) {
   }
 }
 
-export function metricDefinitions() {
+export function metricDefinitions(retentionDays = 31) {
   const defs: [string, string, string][] = [
     ['cpu.usage', 'gauge', '%'],
     ['memory.used', 'gauge', 'bytes'],
@@ -526,7 +537,12 @@ export function metricDefinitions() {
     ['ping.latency_ms', 'gauge', 'ms'],
     ['ping.loss', 'gauge', 'ratio'],
   ]
-  return defs.map(([name, type, unit]) => ({ name, type, unit, retention_days: name.startsWith('ping.') ? PING_RETENTION_DAYS : 31 }))
+  return defs.map(([name, type, unit]) => ({
+    name,
+    type,
+    unit,
+    retention_days: name.startsWith('ping.') ? Math.min(PING_RETENTION_DAYS, retentionDays) : retentionDays,
+  }))
 }
 
 export const publicSettings = {
