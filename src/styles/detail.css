@@ -56,6 +56,16 @@
   justify-content: center;
   gap: 8px;
 }
+.crash-drawer-body {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 100%;
+  padding: 24px;
+}
+.crash-drawer-body .error-panel {
+  width: min(460px, 100%);
+}
 
 /* ---------- quote banner ---------- */
 

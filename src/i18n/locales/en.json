@@ -437,5 +437,12 @@
   },
   "spark": {
     "empty": "No reports in the last hour"
+  },
+  "crash": {
+    "app": "Couldn't display this page",
+    "board": "Couldn't display the node list",
+    "drawer": "Couldn't display node details",
+    "hint": "Try again or reload the page.",
+    "sectionHint": "The rest of the page still works. Try again or reload the page."
   }
 }

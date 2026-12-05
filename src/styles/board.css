@@ -803,9 +803,13 @@ div.empty p {
   padding: 32px;
   text-align: center;
 }
-.error-panel h1 {
+.error-panel h1,
+.error-panel h2 {
   margin: 0 0 8px;
   font-size: 18px;
+}
+.error-panel p {
+  margin: 0;
 }
 .error-actions {
   display: flex;
@@ -813,6 +817,14 @@ div.empty p {
   justify-content: center;
   gap: 8px;
   margin-top: 16px;
+}
+.crash-page {
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+}
+.crash-page .error-panel {
+  width: min(460px, 100%);
 }
 
 /* ---------- responsive board ---------- */

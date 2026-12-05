@@ -14,6 +14,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router'
 import App from './App.tsx'
+import { CrashBoundary } from './components/CrashBoundary'
 import { i18nReady } from './i18n'
 import { isPermanent } from './lib/rpc'
 
@@ -33,22 +34,24 @@ const queryClient = new QueryClient({
 void i18nReady.then(() =>
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <QueryClientProvider client={queryClient}>
-        <BrowserRouter basename={import.meta.env.BASE_URL}>
-          {/* The board's search, group, filter and sort live in the URL query (lib/board.ts). */}
-          <NuqsAdapter>
-            <MotionConfig reducedMotion="user">
-              <LazyMotion features={loadMotionFeatures} strict>
-                {/* Hints open after a short rest, then at once while moving between triggers; they
-                    close when the pointer leaves the trigger, so none sits over what it points at. */}
-                <Tooltip.Provider delayDuration={400} skipDelayDuration={300} disableHoverableContent>
-                  <App />
-                </Tooltip.Provider>
-              </LazyMotion>
-            </MotionConfig>
-          </NuqsAdapter>
-        </BrowserRouter>
-      </QueryClientProvider>
+      <CrashBoundary area="app">
+        <QueryClientProvider client={queryClient}>
+          <BrowserRouter basename={import.meta.env.BASE_URL}>
+            {/* The board's search, group, filter and sort live in the URL query (lib/board.ts). */}
+            <NuqsAdapter>
+              <MotionConfig reducedMotion="user">
+                <LazyMotion features={loadMotionFeatures} strict>
+                  {/* Hints open after a short rest, then at once while moving between triggers; they
+                      close when the pointer leaves the trigger, so none sits over what it points at. */}
+                  <Tooltip.Provider delayDuration={400} skipDelayDuration={300} disableHoverableContent>
+                    <App />
+                  </Tooltip.Provider>
+                </LazyMotion>
+              </MotionConfig>
+            </NuqsAdapter>
+          </BrowserRouter>
+        </QueryClientProvider>
+      </CrashBoundary>
     </StrictMode>,
   ),
 )

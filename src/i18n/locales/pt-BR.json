@@ -437,5 +437,12 @@
   },
   "spark": {
     "empty": "Nenhum envio na última hora"
+  },
+  "crash": {
+    "app": "Não foi possível exibir esta página",
+    "board": "Não foi possível exibir a lista de nós",
+    "drawer": "Não foi possível exibir os detalhes do nó",
+    "hint": "Tente de novo ou recarregue a página.",
+    "sectionHint": "O restante da página continua funcionando. Tente de novo ou recarregue a página."
   }
 }

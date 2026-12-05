@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useMatch } from 'react-router'
+import { useLocation, useMatch, useNavigate } from 'react-router'
 import { sessionState, useExpiryLeadDays, useLatestStatus, useMe, useMetricDefinitions, useNodes, usePublicSettings, useSessionSync, useSparklines, useTraffic, type TrafficSum } from './lib/api'
 import { useAppearance } from './lib/appearance'
 import { isPlainShortcut } from './lib/keys'
@@ -11,6 +11,7 @@ import { readSiteSettings, usePrefs, type ThemeSettings } from './lib/settings'
 import { IndexStrip, StatusBar, TopBar } from './components/Chrome'
 import { bulletins, summarize } from './lib/market'
 import { boardView, useBoardQuery, useHeldOrder, type Quick } from './lib/board'
+import { CrashBoundary } from './components/CrashBoundary'
 import { QuoteBoard, type BoardExtras } from './components/QuoteBoard'
 import type { DetailLoadError } from './components/detail/NodeDetail'
 
@@ -36,7 +37,15 @@ export default function App() {
   const searchRef = useRef<HTMLInputElement>(null)
   // While a node's drawer is open the page behind it holds still: the board, the index strip and
   // the ticker keep what they showed, and only the drawer's own data keeps refreshing.
-  const detailOpen = !!useMatch('/instance/:uuid')
+  const detailMatch = useMatch('/instance/:uuid')
+  const detailUuid = detailMatch?.params.uuid
+  const detailOpen = !!detailUuid
+  const navigate = useNavigate()
+  const location = useLocation()
+  const closeDetail = useCallback(() => {
+    if ((location.state as { fromBoard?: boolean } | null)?.fromBoard) navigate(-1)
+    else navigate({ pathname: '/', search: location.search }, { replace: true })
+  }, [location.state, location.search, navigate])
   // Mount the lazy drawer only after a node route has matched, then keep it mounted so its close
   // animation still runs. Prefetch its chunk when idle after the board renders so opening is instant.
   const [detailMounted, setDetailMounted] = useState(detailOpen)
@@ -188,7 +197,9 @@ export default function App() {
             </div>
           </section>
         ) : (
-          <QuoteBoard rows={boardRows} view={shownView} paused={holdBoard} onHold={setHoldOrder} hiddenCount={hiddenCount} showHidden={showHidden} onToggleHidden={toggleHidden} settings={settings} x={extras} loading={loading} searchRef={searchRef} />
+          <CrashBoundary area="board">
+            <QuoteBoard rows={boardRows} view={shownView} paused={holdBoard} onHold={setHoldOrder} hiddenCount={hiddenCount} showHidden={showHidden} onToggleHidden={toggleHidden} settings={settings} x={extras} loading={loading} searchRef={searchRef} />
+          </CrashBoundary>
         )}
         {/* Phones have no room in the status bar for the credit Komari requires. */}
         <p className="page-credit">
@@ -199,9 +210,11 @@ export default function App() {
       </main>
       <StatusBar conn={conn} retrying={retrying} onRetry={retry} items={news} now={now} covered={detailOpen} statusKnown={statusKnown} />
       {detailMounted && (
-        <Suspense fallback={null}>
-          <NodeDetail rows={rows} order={view.order} settings={settings} traffic={traffic} now={minute} ready={detailReady} loadError={detailError} />
-        </Suspense>
+        <CrashBoundary area="drawer" open={detailOpen} resetKeys={[detailUuid]} onClose={closeDetail}>
+          <Suspense fallback={null}>
+            <NodeDetail rows={rows} order={view.order} settings={settings} traffic={traffic} now={minute} ready={detailReady} loadError={detailError} />
+          </Suspense>
+        </CrashBoundary>
       )}
     </>
   )
