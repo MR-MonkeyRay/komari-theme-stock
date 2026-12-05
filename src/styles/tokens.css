@@ -28,6 +28,8 @@
   --text-4: #444a56;
 
   --brand: #f5b041;
+  /* Text in the brand color; the light theme darkens it, the dark theme needs no split. */
+  --brand-text: var(--brand);
   --brand-soft: #2a2010;
   --accent: #3b82f6;
   --accent-soft: #12213d;
@@ -46,6 +48,9 @@
   --warn-soft: #33250b;
   --online: #16c784;
   --offline: #6c7483;
+  /* Status words; dots, bars and pins keep --online / --offline. */
+  --online-text: var(--online);
+  --offline-text: var(--offline);
   --alert: #e5484d;
   /* Availability levels between online green and alert red: a short outage, a longer one. */
   --uptime-brief: #e5c038;
@@ -142,16 +147,17 @@
   --text-4: #a8b0be;
 
   --brand: #b4690e;
+  --brand-text: #9f5b07;
   --brand-soft: #fdf3e3;
   --accent: #1d5bff;
   --accent-soft: #ebf1ff;
   --focus: #1d5bff;
 
-  --red: #e12536;
-  --red-soft: #fbdadd;
+  --red: #d41c2e;
+  --red-soft: #fdecee;
   --red-line: #f3b3b9;
-  --green: #008a52;
-  --green-soft: #cdeee0;
+  --green: #007d4a;
+  --green-soft: #e1f5ec;
   --green-line: #9bdac0;
   --flat: #6b7485;
   --flat-soft: #eef0f4;
@@ -159,7 +165,9 @@
   --warn: #b45309;
   --warn-soft: #fef3c7;
   --online: #0d9460;
-  --offline: #8c95a6;
+  --online-text: #08784c;
+  --offline: #7b8496;
+  --offline-text: #626b7d;
   --alert: #c81e32;
   --uptime-brief: #d9a406;
   --uptime-partial: #e2620c;
@@ -167,14 +175,14 @@
   --meter: #5a82b8;
   --meter-track: #e6eaf0;
 
-  --net-up: #0284c7;
-  --net-down: #c2610c;
-  --vol-red-stroke: rgb(225 37 54 / 0.82);
-  --vol-red-fill: rgb(225 37 54 / 0.1);
-  --vol-red-solid: rgb(225 37 54 / 0.52);
-  --vol-green-stroke: rgb(0 138 82 / 0.82);
-  --vol-green-fill: rgb(0 138 82 / 0.1);
-  --vol-green-solid: rgb(0 138 82 / 0.54);
+  --net-up: #0272ad;
+  --net-down: #ad5308;
+  --vol-red-stroke: rgb(212 28 46 / 0.82);
+  --vol-red-fill: rgb(212 28 46 / 0.1);
+  --vol-red-solid: rgb(212 28 46 / 0.52);
+  --vol-green-stroke: rgb(0 125 74 / 0.82);
+  --vol-green-fill: rgb(0 125 74 / 0.1);
+  --vol-green-solid: rgb(0 125 74 / 0.54);
   --vol-flat: rgb(107 116 133 / 0.42);
   --chart-line: #1f2430;
   --chart-area-top: rgb(31 36 48 / 0.12);

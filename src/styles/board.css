@@ -323,7 +323,7 @@ button.th:hover .sort-mark {
   font-weight: 650;
 }
 .group-meta .good {
-  color: var(--online);
+  color: var(--online-text);
 }
 
 /* ---------- rows ---------- */
@@ -404,8 +404,12 @@ button.th:hover .sort-mark {
 }
 .node-code em {
   font-style: normal;
-  color: var(--brand);
+  color: var(--brand-text);
   opacity: 0.85;
+}
+/* Faded, the light theme's brand text would drop below 4.5:1. */
+:root[data-theme='light'] .node-code em {
+  opacity: 1;
 }
 /* A node hidden in Komari's admin, shown because the viewer is logged in. */
 .hidden-tag {
@@ -437,14 +441,14 @@ button.th:hover .sort-mark {
   border-radius: 50%;
 }
 .state.on {
-  color: var(--online);
+  color: var(--online-text);
 }
 .state.on i {
   background: var(--online);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--online) 18%, transparent);
 }
 .state.off {
-  color: var(--offline);
+  color: var(--offline-text);
 }
 .state.off i {
   background: var(--offline);

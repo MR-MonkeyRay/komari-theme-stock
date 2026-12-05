@@ -117,12 +117,19 @@
   background: currentColor;
 }
 .badge-on {
-  color: var(--online);
+  color: var(--online-text);
   background: color-mix(in srgb, var(--online) 13%, transparent);
 }
+/* The dot matches the board's status dot; only the word takes the darker text color. */
+.badge-on i {
+  background: var(--online);
+}
 .badge-off {
-  color: var(--offline);
+  color: var(--offline-text);
   background: var(--flat-soft);
+}
+.badge-off i {
+  background: var(--offline);
 }
 .badge-hidden {
   color: var(--text-2);
@@ -1349,11 +1356,11 @@
   color: var(--alert);
 }
 .ev-fall b {
-  color: var(--online);
+  color: var(--online-text);
 }
 .ev-gap b,
 .ev-offline b {
-  color: var(--offline);
+  color: var(--offline-text);
 }
 .ev-high-mem b {
   color: var(--warn);
@@ -1481,7 +1488,7 @@
   color: var(--text-1);
 }
 :is(.uptime-strip, .uptime-tip) .ul-ok {
-  color: var(--online);
+  color: var(--online-text);
 }
 :is(.uptime-strip, .uptime-tip) .ul-brief {
   color: var(--warn);

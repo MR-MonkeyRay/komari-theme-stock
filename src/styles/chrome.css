@@ -65,7 +65,7 @@
   padding: 0 4px;
   font-size: 10px;
   font-weight: 700;
-  color: var(--brand);
+  color: var(--brand-text);
   background: var(--brand-soft);
   border-radius: var(--radius-sm);
 }
@@ -510,7 +510,7 @@ button.ix.is-on,
   font-weight: 400;
 }
 .good {
-  color: var(--online);
+  color: var(--online-text);
 }
 .bad {
   color: var(--alert);
@@ -999,7 +999,7 @@ button.ix.is-on,
   padding: 0 5px;
   font-size: 10px;
   font-weight: 700;
-  color: var(--brand);
+  color: var(--brand-text);
   background: var(--brand-soft);
   border-radius: var(--radius-sm);
 }
