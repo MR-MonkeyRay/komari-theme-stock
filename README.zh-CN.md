@@ -98,6 +98,19 @@ npm run dev:mock
 VITE_API_TARGET=http://127.0.0.1:25774 npm run dev
 ```
 
+运行基于模拟数据的 Playwright 浏览器冒烟测试（若本地尚未安装 Chromium，先执行 `npx playwright install chromium`）：
+
+```bash
+npm run build
+npm run e2e
+```
+
+如果 `dist/` 已存在，`npm run e2e` 会直接复用现有构建，因此修改代码后请先重新构建。在没有本地 Playwright 浏览器的机器上，可将 `PLAYWRIGHT_WS_ENDPOINT` 设为远程 Playwright 浏览器服务的地址（如需更改预览端口，可同时设置 `PLAYWRIGHT_PORT`）：
+
+```bash
+PLAYWRIGHT_WS_ENDPOINT=ws://127.0.0.1:5199/e2e npm run e2e
+```
+
 运行 `npm run package` 生成可上传的主题包 `release/komari-theme-stock-<version>.zip`。主题包格式见 [Komari 主题开发指南](https://komari-document.pages.dev/dev/theme)。
 
 ## 许可证

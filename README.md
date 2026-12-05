@@ -98,6 +98,19 @@ To develop against a running Komari backend, use the Vite proxy. Replace the add
 VITE_API_TARGET=http://127.0.0.1:25774 npm run dev
 ```
 
+To run the Playwright browser smoke tests against the mock fixture (install Chromium once with `npx playwright install chromium` if needed):
+
+```bash
+npm run build
+npm run e2e
+```
+
+`npm run e2e` reuses an existing `dist/` build when one is present, so build first after local edits. On a machine without a local Playwright browser, set `PLAYWRIGHT_WS_ENDPOINT` to a remote Playwright browser server (and optionally `PLAYWRIGHT_PORT` to change the preview server port):
+
+```bash
+PLAYWRIGHT_WS_ENDPOINT=ws://127.0.0.1:5199/e2e npm run e2e
+```
+
 Run `npm run package` to build an installable archive at `release/komari-theme-stock-<version>.zip`. See the [Komari theme development guide](https://komari-document.pages.dev/dev/theme) for the package format.
 
 ## License
