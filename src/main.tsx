@@ -8,7 +8,7 @@ import './styles/detail.css'
 
 import * as Tooltip from '@radix-ui/react-tooltip'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MotionConfig } from 'motion/react'
+import { LazyMotion, MotionConfig } from 'motion/react'
 import { NuqsAdapter } from 'nuqs/adapters/react-router/v8'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -16,6 +16,8 @@ import { BrowserRouter } from 'react-router'
 import App from './App.tsx'
 import { i18nReady } from './i18n'
 import { isPermanent } from './lib/rpc'
+
+const loadMotionFeatures = () => import('./components/motionFeatures').then((m) => m.default)
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -36,11 +38,13 @@ void i18nReady.then(() =>
           {/* The board's search, group, filter and sort live in the URL query (lib/board.ts). */}
           <NuqsAdapter>
             <MotionConfig reducedMotion="user">
-              {/* Hints open after a short rest, then at once while moving between triggers; they
-                  close when the pointer leaves the trigger, so none sits over what it points at. */}
-              <Tooltip.Provider delayDuration={400} skipDelayDuration={300} disableHoverableContent>
-                <App />
-              </Tooltip.Provider>
+              <LazyMotion features={loadMotionFeatures} strict>
+                {/* Hints open after a short rest, then at once while moving between triggers; they
+                    close when the pointer leaves the trigger, so none sits over what it points at. */}
+                <Tooltip.Provider delayDuration={400} skipDelayDuration={300} disableHoverableContent>
+                  <App />
+                </Tooltip.Provider>
+              </LazyMotion>
             </MotionConfig>
           </NuqsAdapter>
         </BrowserRouter>

@@ -1,7 +1,7 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import clsx from 'clsx'
 import { ChevronLeft, ChevronRight, LocateFixed, X } from 'lucide-react'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { AnimatePresence, m, useReducedMotion } from 'motion/react'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useMatch, useNavigate } from 'react-router'
@@ -492,7 +492,7 @@ export const NodeDetail = memo(function NodeDetail({ rows, order, settings, traf
         {open && (
           <Dialog.Portal forceMount>
             <Dialog.Overlay asChild forceMount>
-              <motion.div className="drawer-overlay" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduce ? 0 : 0.2 }} />
+              <m.div className="drawer-overlay" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduce ? 0 : 0.2 }} />
             </Dialog.Overlay>
             <Dialog.Content
               asChild
@@ -522,7 +522,7 @@ export const NodeDetail = memo(function NodeDetail({ rows, order, settings, traf
                 row.scrollIntoView({ block: 'nearest' })
               }}
             >
-              <motion.div
+              <m.div
                 className="drawer"
                 initial={{ x: reduce ? 0 : '100%', opacity: reduce ? 0 : 1 }}
                 animate={{ x: 0, opacity: 1, transition: { duration: reduce ? 0 : 0.3, ease: [0.22, 1, 0.36, 1] } }}
@@ -550,7 +550,7 @@ export const NodeDetail = memo(function NodeDetail({ rows, order, settings, traf
                     </div>
                   </div>
                 )}
-              </motion.div>
+              </m.div>
             </Dialog.Content>
           </Dialog.Portal>
         )}

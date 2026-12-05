@@ -1,7 +1,7 @@
 import NumberFlowBase from '@number-flow/react'
 import clsx from 'clsx'
 import { LogIn, Monitor, Moon, ShieldCheck, Sun } from 'lucide-react'
-import { AnimatePresence, motion } from 'motion/react'
+import { AnimatePresence, m } from 'motion/react'
 import { memo, useEffect, useMemo, useState, type ComponentProps } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation } from 'react-router'
@@ -64,7 +64,7 @@ export function ThemeToggle({ value, onChange }: { value: Appearance; onChange: 
       <button type="button" className="tool-btn theme-toggle" onClick={() => onChange(nextAppearance(value))} aria-label={hint}>
         <span className="theme-toggle-icon" aria-hidden="true">
           <AnimatePresence initial={false}>
-            <motion.span
+            <m.span
               key={value}
               initial={{ opacity: 0, rotate: -45, scale: 0.8 }}
               animate={{ opacity: 1, rotate: 0, scale: 1 }}
@@ -72,7 +72,7 @@ export function ThemeToggle({ value, onChange }: { value: Appearance; onChange: 
               transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
             >
               <Icon size={14} strokeWidth={2} />
-            </motion.span>
+            </m.span>
           </AnimatePresence>
         </span>
         <span className="tool-btn-label">{label}</span>
@@ -376,7 +376,7 @@ export function StatusBar({ conn, retrying, onRetry, items, now, version, covere
         <span className="sb-news-tag">{t('status.news')}</span>
         <span className="sb-news-track">
           <AnimatePresence mode="popLayout" initial={false}>
-            <motion.span
+            <m.span
               key={current.id}
               className={clsx('sb-news-item', `is-${current.level}`)}
               initial={{ y: 8, opacity: 0 }}
@@ -393,7 +393,7 @@ export function StatusBar({ conn, retrying, onRetry, items, now, version, covere
               ) : (
                 current.text
               )}
-            </motion.span>
+            </m.span>
           </AnimatePresence>
         </span>
         {list.length > 1 && <span className="num dim sb-news-count">{(index % list.length) + 1}/{list.length}</span>}

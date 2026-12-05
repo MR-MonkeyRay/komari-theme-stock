@@ -2,7 +2,7 @@ import * as RadioGroup from '@radix-ui/react-radio-group'
 import { Slot } from '@radix-ui/react-slot'
 import * as Tooltip from '@radix-ui/react-tooltip'
 import clsx from 'clsx'
-import { motion } from 'motion/react'
+import { m } from 'motion/react'
 import { createContext, isValidElement, useContext, useEffect, useId, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { finite, levelOf, sizeParts, unitTint } from '../lib/format'
@@ -148,7 +148,7 @@ export function Segmented<T extends string>({ value, options, onChange, label, l
     <RadioGroup.Root className={clsx('seg', className)} value={value} onValueChange={(v) => onChange(v as T)} orientation="horizontal" loop aria-label={label} aria-labelledby={labelledBy}>
       {options.map((o) => (
         <RadioGroup.Item key={o} value={o}>
-          {value === o && <motion.span layoutId={pill} className="seg-pill" transition={{ duration: 0.2, ease: [0.2, 0, 0, 1] }} />}
+          {value === o && <m.span layoutId={pill} className="seg-pill" transition={{ duration: 0.2, ease: [0.2, 0, 0, 1] }} />}
           <span className="seg-label num">{format ? format(o) : o}</span>
         </RadioGroup.Item>
       ))}
