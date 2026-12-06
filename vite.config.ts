@@ -3,8 +3,8 @@ import { defineConfig, loadEnv } from 'vite'
 import { geoPlugin } from './build/geo-plugin.ts'
 import { mockApiPlugin } from './mock/plugin.ts'
 
-// Komari serves the active theme's dist/ at the site root, so assets use an
-// absolute base. VITE_BASE_URL is only needed when Komari runs under a sub-path.
+// Komari mounts the active theme's `dist/` at the site root (`/`).
+// Override `VITE_BASE_URL` (with leading and trailing slashes) only when Komari runs under a URL sub-path.
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const apiTarget = env.VITE_API_TARGET || 'http://127.0.0.1:25774'
@@ -23,8 +23,7 @@ export default defineConfig(({ mode }) => {
               changeOrigin: true,
               ws: true,
               rewriteWsOrigin: true,
-              // Komari rejects cross-origin POSTs when its origin check is on; the
-              // deployed theme is same-origin, so drop the dev server's Origin here.
+              // Strip `Origin` on dev-server POSTs so Komari's cross-origin CSRF guard treats requests like same-origin production traffic.
               configure: (proxy) => proxy.on('proxyReq', (req) => req.removeHeader('origin')),
             },
             '/themes': { target: apiTarget, changeOrigin: true },
@@ -34,7 +33,7 @@ export default defineConfig(({ mode }) => {
       outDir: 'dist',
       assetsDir: 'assets',
       chunkSizeWarningLimit: 800,
-      // Keep flag SVGs as separate files so only the flags on screen are fetched.
+      // Emit flag-icons SVGs as standalone files so browsers download only the flags visible on screen.
       assetsInlineLimit: (file: string) => (file.includes('flag-icons') ? false : undefined),
     },
   }

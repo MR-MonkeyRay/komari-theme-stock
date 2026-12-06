@@ -1,33 +1,36 @@
-// Dev-only offline fixture shaped like the Komari 1.6.2 public API.
-// The node profiles follow a real deployment (hardware, systems, usage levels, traffic, latency),
-// with names, groups, tags, remarks and prices changed. The time series are synthetic.
+// Offline synthetic fixture matching Komari 1.6.2 public and admin RPC payloads.
+// Node hardware and baseline profiles model realistic multi-region fleets with synthetic time series.
 
 const GIB = 1024 ** 3
 const MIB = 1024 ** 2
 const SAMPLE_SECONDS = 30
 const START = Date.now()
 const DAY = 86400_000
-/** An expiry `n` days after the fixture started. */
+/** Returns an ISO timestamp `n` days after fixture initialization. */
 const inDays = (n: number) => new Date(START + n * DAY).toISOString()
-/** Komari's "no expiry". */
+/** Sentinel timestamp used by Komari for non-expiring nodes. */
 const NEVER = '0001-01-01T00:00:00Z'
 
 interface Spec {
   name: string
   flag: string
-  /** Typical CPU usage (%) and how far it wanders. */
+  /** Baseline CPU usage (%). */
   cpu: number
+  /** CPU fluctuation standard-deviation scale (%). */
   cpuSd: number
-  /** Height of the occasional CPU burst (%); six times the wander by default. */
+  /** Peak amplitude (%) of occasional CPU bursts; defaults to `6 * cpuSd`. */
   spike?: number
-  /** Typical memory use (%) and how far it wanders, as a share of the total. */
+  /** Baseline RAM usage (%). */
   ram: number
+  /** RAM drift scale as a fraction of total RAM. */
   ramSd: number
+  /** Baseline disk usage (%). */
   disk: number
-  /** Typical upload / download rate, MiB/s. */
+  /** Baseline upload throughput (MiB/s). */
   up: number
+  /** Baseline download throughput (MiB/s). */
   down: number
-  /** System uptime (s) when the fixture started. */
+  /** Initial system uptime (seconds) when the fixture starts. */
   uptime: number
   tags: string
   ramGiB: number
@@ -39,40 +42,43 @@ interface Spec {
   virt: string
   os: string
   kernel: string
-  /** Load average over 1, 5 and 15 minutes; the 1-minute value is the typical level. */
+  /** 1m, 5m, and 15m load averages (`load[0]` is the baseline 1m load). */
   load: [number, number, number]
-  /** Swap size and typical use, GiB; no swap by default. */
+  /** `[totalGiB, usedGiB]`; omitted when swap is unconfigured. */
   swap?: [number, number]
   proc: number
-  /** TCP and UDP connections. */
+  /** Baseline `[tcp, udp]` connection counts. */
   conn: [number, number]
-  /** The agent's traffic counters since boot, up / down in GiB. */
+  /** Cumulative agent traffic counters since boot `[upGiB, downGiB]`. */
   counters: [number, number]
-  /** Traffic quota in GiB and how Komari counts it (sum, max, up, down); none by default. */
+  /** `[limitGiB, type]` (`sum`, `max`, `up`, `down`); omitted when unlimited. */
   quota?: [number, string]
-  /** Price, currency, cycle (days, -1 one-off), expiry, auto renewal; price -1 is free. */
+  /** `[price, currency, cycleDays, expiredAt, autoRenewal]`; `price = -1` denotes free, `cycleDays = -1` one-time. */
   bill?: [number, string, number, string, boolean]
   group?: string
   remark?: string
-  /** Hidden in Komari's admin: only logged-in sessions get the node, its status and its metrics. */
+  /** Admin-hidden node: returned only to authenticated sessions. */
   hidden?: boolean
-  /** Minutes since the node last reported; online when absent. */
+  /** Minutes elapsed since last report; omitted for online nodes. */
   offline?: number
-  /** Typical latency (ms) to the three carrier ping targets; no entry = the node is in no ping task. */
+  /** Baseline latency (ms) to the three carrier probe targets; omitted when unassigned to ping tasks. */
   ping?: [number, number, number]
-  /** How much the latency wanders (1 is about 8% of it), and the loss on the mobile route (0–1). */
+  /** Latency wander multiplier (`1` ≈ 8% spread). */
   jitter?: number
+  /** Baseline packet-loss ratio (`0–1`) applied to probe task 3. */
   loss?: number
-  /** Days since the node was added to Komari; by default 40 + 9 per place in the list. */
+  /** Days since node creation in Komari; defaults to `40 + 9 * index`. */
   added?: number
-  /** Stretches without reports, as [hours before the fixture started, minutes]: the agent was down. */
+  /** Reporting gaps formatted as `[hoursBeforeStart, durationMinutes]`. */
   outages?: [number, number][]
 }
 
-// Asia, North America, Europe, Oceania. Groups give a node's role, tags its kind. HKG-05 is hidden
-// and its plan runs out in 3 days (inside the 7-day expiry notice), for the admin-only views; HKG-04
-// went quiet a few hours ago; LAX-05's disk is nearly full; WAW-01 and SYD-01 run above their core
-// count; TPE-01 was added 12 days ago.
+// 24 nodes across Asia, North America, Europe, and Oceania (23 public + 1 hidden):
+// - HKG-05: hidden (`hidden: true`) and expiring in 3 days (within the 7-day lead window)
+// - HKG-04: offline for 5 hours
+// - LAX-05: critical disk usage (88.4%) with periodic CPU spikes
+// - WAW-01 & SYD-01: 1m load above logical core count (SYD-01 pinned at 100% CPU)
+// - TPE-01: recently added (12 days ago)
 const specs: Spec[] = [
   { name: 'HKG-01', flag: '🇭🇰', cpu: 0.43, cpuSd: 0.05, ram: 26.1, ramSd: 0.002, disk: 11.3, up: 0.0009, down: 0.0002, uptime: 1565608, tags: 'VPS', ramGiB: 0.7, diskGiB: 20, cores: 1, phys: 1, cpuName: 'Intel(R) Xeon(R) Platinum 8259CL CPU @ 2.50GHz', arch: 'amd64', virt: 'kvm', os: 'Debian GNU/Linux 13 (trixie)', kernel: '6.12.115+deb13.1-cloud-amd64', load: [0, 0, 0], swap: [0.5, 0.01], proc: 85, conn: [7, 0], counters: [0.2, 0.1], quota: [1024, 'up'], bill: [2.5, '$', 30, inDays(9), true], group: '主力', ping: [46, 62, 56], jitter: 1.1, outages: [[70, 12], [214, 50]] },
   { name: 'HKG-02', flag: '🇭🇰', cpu: 3.17, cpuSd: 0.98, ram: 19.9, ramSd: 0.002, disk: 32.2, up: 0.0008, down: 0.0004, uptime: 1368356, tags: 'VPS', ramGiB: 1, diskGiB: 10, cores: 1, phys: 1, cpuName: 'Intel(R) Xeon(R) Gold 6138 CPU @ 2.00GHz', arch: 'amd64', virt: 'kvm', os: 'Debian GNU/Linux 11 (bullseye)', kernel: '5.10.0-36-cloud-amd64', load: [0, 0, 0], proc: 75, conn: [21, 7], counters: [0.2, 0.1], quota: [1024, 'sum'], bill: [72, '¥', 365, inDays(130), true], group: '主力', ping: [156, 209, 190], jitter: 0.7, loss: 0.08 },
@@ -105,7 +111,7 @@ const uuidOf = (i: number) => {
   return `${h(1)}-${h(2).slice(0, 4)}-4${h(3).slice(0, 3)}-9${h(4).slice(0, 3)}-${h(5)}${h(6).slice(0, 4)}`
 }
 
-// Deterministic value noise in [-1, 1].
+// Deterministic 1D value noise in [-1, 1] interpolated via Hermite smoothstep.
 function hash(n: number) {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453
   return (x - Math.floor(x)) * 2 - 1
@@ -117,13 +123,13 @@ function smoothNoise(seed: number, t: number) {
   return hash(seed * 1000 + i) * (1 - u) + hash(seed * 1000 + i + 1) * u
 }
 
-/** Last moment a node produced samples (ms). */
+/** Timestamp (ms) of the latest sample produced by node `i`. */
 function lastSeen(i: number) {
   const s = specs[i]
   return s.offline ? START - s.offline * 60_000 : Date.now() - (i % 3) * 1000
 }
 
-/** Whether node i reported at `ms`: added by then, not yet gone quiet, and not in an outage. */
+/** Returns true when node `i` was already added, still online, and outside configured outages at `ms`. */
 function reporting(i: number, ms: number) {
   if (ms < addedAt(i) || ms > lastSeen(i)) return false
   return !(specs[i].outages ?? []).some(([hours, minutes]) => {
@@ -134,7 +140,7 @@ function reporting(i: number, ms: number) {
 
 type MetricKey = 'cpu.usage' | 'memory.used' | 'disk.used' | 'net.in.rate' | 'net.out.rate' | 'traffic.up' | 'traffic.down' | 'load.average' | 'swap.used' | 'connections.tcp' | 'connections.udp'
 
-/** Node i's occasional CPU burst (%) at minute `m`. */
+/** Occasional CPU spike amplitude (%) for node `i` at minute `m`. */
 function burst(i: number, m: number) {
   const s = specs[i]
   return Math.max(0, smoothNoise(i + 40, m / 37)) ** 3 * (s.spike ?? s.cpuSd * 6)
@@ -142,24 +148,22 @@ function burst(i: number, m: number) {
 
 function value(i: number, key: MetricKey, ms: number): number {
   const s = specs[i]
-  const m = ms / 60000 // minutes
+  const m = ms / 60000
   const w = (period: number, ph = 0) => Math.sin((m / period) * Math.PI * 2 + i * 1.7 + ph)
-  // Traffic mostly idles near its level and now and then bursts well above it; about 1 on average.
+  // Baseline throughput with occasional sharp bursts; averages near 1.0x.
   const flow = (seed: number, ph: number) => Math.max(0, 0.7 * (1 + 0.32 * w(150, ph) + 0.25 * smoothNoise(i + seed, m / 4) + 0.12 * smoothNoise(i + seed + 2, m * 2)) + 3 * Math.max(0, smoothNoise(i + seed + 4, m / 11)) ** 4)
   switch (key) {
     case 'cpu.usage': {
-      // Each node wanders by its own measured spread: an idle VPS by tenths of a percent.
       const v = s.cpu + s.cpuSd * (0.9 * w(240) + 0.6 * w(73, 1) + 0.8 * smoothNoise(i, m / 6) + 0.45 * smoothNoise(i + 9, m * 1.3)) + burst(i, m)
       return Math.min(100, Math.max(0.05, v))
     }
     case 'memory.used': {
-      // Memory wanders slowly and without a fixed rhythm, as services grow, get restarted and settle.
+      // Slow aperiodic RAM drift bounded to [1%, 98%] of node capacity.
       const ratio = s.ram / 100 + s.ramSd * (1.1 * smoothNoise(i + 3, m / 160) + 0.55 * smoothNoise(i + 4, m / 35) + 0.2 * smoothNoise(i + 5, m / 3))
       return Math.max(0.01, Math.min(0.98, ratio)) * s.ramGiB * GIB
     }
     case 'disk.used': {
-      // Disks barely move: logs pile up through the day and are rotated at midnight, with a slow
-      // drift of a few tenths of a percent over the days.
+      // Gradual daily log growth with midnight rotation and slow multi-day drift.
       const ratio = (s.disk / 100) * (1 + 0.004 * smoothNoise(i + 11, m / 2880)) + 0.0015 * ((m / 1440 + i / 7) % 1) + 0.0002 * smoothNoise(i + 17, m / 5)
       return Math.max(0.02, Math.min(0.99, ratio)) * s.diskGiB * GIB
     }
@@ -174,32 +178,29 @@ function value(i: number, key: MetricKey, ms: number): number {
       return key === 'traffic.down' ? rate * 3 : rate
     }
     case 'load.average':
-      // CPU bursts queue tasks, so the load follows them across the cores.
+      // 1-minute load scales with active CPU bursts across logical cores.
       return Math.max(0, s.load[0] * (1 + 0.3 * smoothNoise(i + 51, m / 3) + 0.2 * w(240, 2)) + (burst(i, m) / 100) * s.cores)
     case 'swap.used': {
-      // Swap drifts slowly, as pages go out under memory pressure and come back over hours; a
-      // nearly full swap barely moves.
       if (!s.swap) return 0
       const [size, used] = s.swap
       const drift = used / size > 0.5 ? 0.04 : 0.35
       return Math.max(0, Math.min(0.97 * size, used * (1 + drift * w(420, 5) + 0.12 * smoothNoise(i + 81, m / 25)))) * GIB
     }
     case 'connections.tcp':
-      // Follows the traffic loosely, with the odd burst of short-lived connections.
       return Math.round(s.conn[0] * (1 + 0.25 * w(150, 3) + 0.2 * smoothNoise(i + 61, m / 6) + 4 * Math.max(0, smoothNoise(i + 67, m / 29)) ** 4))
     case 'connections.udp':
       return Math.round(s.conn[1] * (1 + 0.3 * smoothNoise(i + 71, m / 10)))
   }
 }
 
-/** Whether the caller may see node `i`: hidden nodes only reach logged-in sessions, as in Komari. */
+/** Hidden nodes are exposed only to authenticated sessions, matching Komari's access model. */
 const visible = (i: number, admin: boolean) => admin || !specs[i].hidden
 
 export function nodesInformation(admin = false) {
   return specs.flatMap((s, i) => (visible(i, admin) ? [node(s, i)] : []))
 }
 
-/** When node i was added to Komari: its metrics start there. */
+/** Node creation timestamp (ms), marking the start of retained samples for node `i`. */
 const addedAt = (i: number) => START - (specs[i].added ?? 40 + 9 * i) * 86400_000
 
 function node(s: Spec, i: number) {
@@ -230,14 +231,14 @@ function node(s: Spec, i: number) {
     hidden: !!s.hidden,
     traffic_limit: (s.quota?.[0] ?? 0) * GIB,
     traffic_limit_type: s.quota?.[1] ?? 'max',
-    // Komari 1.6 includes when the node was added; the all-time traffic counts from there.
+    // Komari 1.6+ node creation timestamp used to bound all-time traffic and 30-day availability.
     created_at: new Date(addedAt(i)).toISOString(),
   }
 }
 
 /**
- * `admin:listClients`: the public fields plus what only an admin gets. The token is a dummy so a
- * test can check the theme never renders it; addresses come from the documentation ranges.
+ * `admin:listClients` payload including admin-only fields. Includes a sentinel `token` value so
+ * tests can verify that `useClientOps` strips agent credentials before caching or rendering.
  */
 export function listClients() {
   const stamp = new Date(START - 40 * 86400_000).toISOString()
@@ -251,8 +252,7 @@ export function listClients() {
   }))
 }
 
-/** `admin:listOfflineNotifications`: every third node has the notice off; a node gone quiet was
- * notified once its grace period ran out. */
+/** `admin:listOfflineNotifications` payload; offline nodes with notifications enabled report a sent timestamp past grace. */
 export function offlineNotifications() {
   return specs.map((s, i) => {
     const grace = i % 2 ? 300 : 180
@@ -266,7 +266,7 @@ export function offlineNotifications() {
   })
 }
 
-/** The part of `admin:getSettings` the theme reads. */
+/** Subset of `admin:getSettings` fields consumed by the theme. */
 export const adminSettings = {
   expire_notification_enabled: true,
   expire_notification_lead_days: 7,
@@ -311,9 +311,8 @@ export function latestStatus(admin = false) {
   return out
 }
 
-// --- Ping -------------------------------------------------------------------------------------
-// Three carrier tasks probing by ICMP every 120 s, as in the deployment the profiles follow, which
-// keeps ping records for 24 hours. A lost probe is recorded as latency -1.
+// --- Ping probes ------------------------------------------------------------------------------
+// Three carrier probe tasks running every 120 s with 24-hour retention; lost probes report latency -1.
 
 const PING_TASKS = [
   { id: 1, name: '电信', weight: 1 },
@@ -328,15 +327,14 @@ export function pingTasks(admin = false) {
   return PING_TASKS.map((t) => ({ ...t, clients, default_on: true, type: 'icmp', interval: PING_INTERVAL }))
 }
 
-/** One probe: latency in ms, or null when it was lost. */
+/** Single probe sample: latency in ms, or `null` when lost. */
 function probe(i: number, task: number, sec: number): number | null {
   const s = specs[i]
   const base = s.ping![task]
   const j = s.jitter ?? 1
   const m = sec / 60
   const seed = i * 31 + task * 7
-  // The mobile route loses the most (ICMP is often rate-limited on it); every node gets an
-  // occasional bad stretch.
+  // Task 3 (China Mobile) simulates higher ICMP rate-limiting plus occasional congestion bursts.
   const lossRate = (task === 2 ? (s.loss ?? 0.035) : 0.006) + Math.max(0, smoothNoise(seed + 300, m / 45)) ** 4 * 0.6
   if ((hash(seed * 7919 + sec / PING_INTERVAL) + 1) / 2 < lossRate) return null
   const congestion = Math.max(0, smoothNoise(seed + 200, m / 90)) ** 2 * 0.5
@@ -350,7 +348,7 @@ interface PingRecord {
   loss: number
 }
 
-/** The records of one node and task in [start, end] (ms), one per probe, as Komari stores them. */
+/** Generates raw probe records for node `i` and `task` within `[start, end]` (ms). */
 function pingRecords(i: number, task: number, start: number, end: number): PingRecord[] {
   const out: PingRecord[] = []
   const floor = Math.max(start, Date.now() - PING_RETENTION_DAYS * 86400_000)
@@ -371,7 +369,7 @@ function pingSeries(i: number, key: string, start: number, end: number, interval
       byBucket.set(b, [...(byBucket.get(b) ?? []), r])
     }
     const points = [...byBucket].map(([b, recs]) => {
-      // Lost probes stay out of the latency aggregate; a bucket with nothing but losses is -1.
+      // Exclude lost probes from latency aggregations; all-lost buckets report `-1` as in Komari.
       const vals = key === 'ping.loss' ? recs.map((r) => r.loss) : recs.filter((r) => r.latency >= 0).map((r) => r.latency)
       let v = -1
       if (vals.length) {
@@ -386,7 +384,7 @@ function pingSeries(i: number, key: string, start: number, end: number, interval
   })
 }
 
-/** `public:getPingMetricStats`, including Komari's quirk: p50 is the mean and p99 is mean + σ. */
+/** `public:getPingMetricStats` response, reproducing Komari's `p50 = mean` and `p99 = mean + stddev` fields. */
 export function pingStats(p: { uuid?: string; hours?: number }, admin = false) {
   const end = Date.now()
   const start = end - (p.hours ?? 1) * 3600_000
@@ -425,8 +423,7 @@ export function pingStats(p: { uuid?: string; hours?: number }, admin = false) {
 }
 
 const NICE = [60, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400]
-/** Komari keeps hourly rollups for 600 hours by default; a query that starts before that gets daily
- * buckets, and nothing older is left. Traffic is spared here so the board's totals stay whole. */
+/** Default Komari hourly-rollup window (600 hours): non-traffic samples before `now - 600h` are dropped by default, and queries starting earlier coarsen to `86400s` daily buckets. */
 const HOURLY_RETENTION = 600 * 3600_000
 
 interface QueryParams {
@@ -474,14 +471,14 @@ export function queryMetrics(p: QueryParams, admin = false, opts: QueryOptions =
         continue
       }
       const points = []
+      // Exempt `traffic.*` from the 600h cutoff so board monthly and cumulative totals stay whole by default.
       const trimmed = !key.startsWith('traffic.')
       const sampleFloor = customFloor !== null ? customFloor : trimmed ? hourlyFloor : -Infinity
       const interval = trimmed && beyond ? 86400 : auto
       const loopStart = Math.max(start, sampleFloor, addedAt(i))
       const loopEnd = Math.min(end, lastSeen(i) + interval * 1000)
       const firstBucket = Math.floor(loopStart / 1000 / interval) * interval
-      // Traffic queries span months across every node; 24 samples per bucket keeps the integral
-      // accurate while avoiding blocking the single-threaded mock server under parallel loads.
+      // Use 24 samples per bucket for multi-month fleet traffic queries to keep the mock server responsive.
       const samplesPerBucket = key.startsWith('traffic.') ? 24 : 240
       for (let b = firstBucket; b * 1000 < loopEnd; b += interval) {
         const values: number[] = []
@@ -497,7 +494,7 @@ export function queryMetrics(p: QueryParams, admin = false, opts: QueryOptions =
         else if (agg === 'min') v = Math.min(...values)
         else if (agg === 'last') v = values[values.length - 1]
         else v = values.reduce((a, c) => a + c, 0) / values.length
-        // Raw agents report about every 3 s; scale the count like the real server.
+        // Scale sample counts to match ~3 s agent reporting intervals on real Komari servers.
         const count = Math.round((values.length * step) / 3)
         points.push({ time: new Date(b * 1000).toISOString(), value: v, count })
       }

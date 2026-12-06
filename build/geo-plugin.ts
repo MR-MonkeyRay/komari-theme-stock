@@ -5,10 +5,10 @@ import type { Countries } from 'world-countries'
 
 const countries = createRequire(import.meta.url)('world-countries/countries.json') as Countries
 
-// Build-time extraction from world-countries (1.4 MB JSON) and dotted-map,
-// so the bundle only carries what the theme actually reads.
-//   virtual:geo/countries -> { [ISO2]: continent } (names come from Intl.DisplayNames)
-//   virtual:geo/world-map -> precomputed dotted-map SVG and per-country pins (lazy loaded by the map panel)
+// Build-time Vite plugin that extracts compact geographic assets from `world-countries` and `dotted-map`
+// so neither library is shipped to the browser:
+// - `virtual:geo/countries`: `{ [ISO2]: ContinentCode }` (localized country names come from `Intl.DisplayNames`)
+// - `virtual:geo/world-map`: pre-rendered dotted SVG map, viewBox dimensions, and projected `[x, y]` country pins
 
 const COUNTRIES_ID = 'virtual:geo/countries'
 const MAP_ID = 'virtual:geo/world-map'

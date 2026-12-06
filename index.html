@@ -4,14 +4,14 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <!-- Komari replaces the next two lines with the site name and description. Keep them verbatim. -->
+    <!-- Komari performs literal string replacement on the next two tags when serving index.html; keep them verbatim. -->
     <title>Komari Monitor</title>
     <meta name="description" content="A simple server monitor tool." />
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="#08090c" />
     <script>
-      // Apply the saved appearance before first paint (key shared with Komari's default theme).
-      // No value or blocked storage is dark (the default, as in src/lib/appearance.ts); 'system' follows the system.
+      // Resolve color scheme before first paint using `appearance` (shared with Komari's default theme).
+      // Missing or blocked localStorage defaults to dark (matching src/lib/appearance.ts); 'system' follows OS preference.
       var a = null
       try {
         a = localStorage.getItem('appearance')
