@@ -1,15 +1,14 @@
 import type { SeriesMarker, Time, UTCTimestamp } from 'lightweight-charts'
 
-// Kept separate from chartBase.ts (no lightweight-charts runtime import) so Vitest runs it under Node.
+// Type-only `lightweight-charts` import so Vitest runs isolated-point tests directly in Node.
 
-// Smallest effective circle multiplier: lightweight-charts 5.3 clamps circle markers via
-// shapeSize('circle', Math.max(size, 12)) = 9px (radius 4px) whenever shapeHeight * size <= 12;
-// 0.25 keeps the dot at that minimum across the full barSpacing range (max shapeHeight 28 -> 7 <= 12).
+// `lightweight-charts` 5.3 clamps circle markers to a 9px diameter (`radius = 4px`) whenever
+// `shapeHeight * size <= 12`; `0.25` keeps markers at that minimum across all bar spacings.
 export const DOT_MARKER_SIZE = 0.25
 
 /**
- * Points with a value whose neighbours on both sides (if any) are gaps. A leading or trailing
- * sample next to a gap, or the lone sample of a single-point series, is also isolated.
+ * Returns samples surrounded by gaps (including leading/trailing singletons next to a gap and
+ * single-point series).
  */
 export function isolatedPoints<T = UTCTimestamp>(points: readonly { time: T; value?: number }[]): { time: T; value: number }[] {
   const out: { time: T; value: number }[] = []
@@ -24,8 +23,8 @@ export function isolatedPoints<T = UTCTimestamp>(points: readonly { time: T; val
 }
 
 /**
- * Series markers for isolated samples so points stranded between gaps (whose outgoing segment
- * `breakAtGaps` hides) stay visible as opaque dots at their exact value without bridging the gap.
+ * Builds `atPriceMiddle` circle markers for isolated samples whose outgoing line segment was hidden
+ * by `breakAtGaps`, keeping lone readings visible without bridging adjacent gaps.
  */
 export function isolatedMarkers(points: readonly { time: UTCTimestamp; value?: number }[], color: string): SeriesMarker<Time>[] {
   return isolatedPoints(points).map((p) => ({

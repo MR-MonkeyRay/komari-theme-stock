@@ -26,7 +26,7 @@ import { KLineChart } from './lazyChart'
 import { LoadPanel } from './LoadPanel'
 import { PingPanel, type PingPick } from './PingPanel'
 
-/** Clears the pin. Focus on the chip or bar that goes with it moves to the CPU chart, not the page. */
+/** Clears the active chart pin and returns focus to the CPU canvas if focus was inside the pin UI. */
 function clearPin() {
   const from = document.activeElement
   const held = from instanceof HTMLElement && from.closest('.pin-chip, .pin-bar') !== null
@@ -43,7 +43,7 @@ const fmtPct = (v: number) => `${v.toFixed(1)}%`
 const fmtGiB = (v: number) => v.toFixed(v >= 100 ? 1 : 2)
 const gibMinMove = (stats: ReturnType<typeof rangeStats>) => (stats && stats.high >= 100 ? 0.1 : 0.01)
 
-/** Range average and high, beside the current value in a small chart's head. */
+/** Range average and peak summary displayed in mini-chart headers. */
 function RangeNote({ stats }: { stats: ReturnType<typeof rangeStats> }) {
   const { t } = useTranslation()
   if (!stats) return null
@@ -54,7 +54,7 @@ function RangeNote({ stats }: { stats: ReturnType<typeof rangeStats> }) {
   )
 }
 
-/** "x s ago" on the shared 1 s clock, so only this figure re-renders every second, not the drawer. */
+/** Subscribes locally to the 1s clock so relative age updates do not re-render the entire drawer. */
 function LastSeenAgo({ t }: { t: number | null }) {
   const now = useNow(1000)
   return <b className="num">{ago(t, now)}</b>
@@ -70,8 +70,6 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
   const available = useAvailableRanges()
   const range = fitRange(picked, available)
   const history = useHistory(r.node.uuid, range, settings.refreshSeconds)
-  // Placeholder data is only ever this node's previous range: it stays on screen, dimmed, until the
-  // new range arrives, instead of the charts dropping back to a skeleton.
   const h = history.data
   const uuid = r.node.uuid
   const stale = history.isPlaceholderData
@@ -80,8 +78,7 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
   const mem = useMemo(() => (h ? buildCandles(h, 'memory.used', uuid, GIB) : []), [h, uuid])
   const disk = useMemo(() => (h ? buildCandles(h, 'disk.used', uuid, GIB) : []), [h, uuid])
   const volume = useMemo(() => (h ? buildVolume(h, uuid) : []), [h, uuid])
-  // Connection history only while the sub-pane shows it, and only for the range the candles show:
-  // the previous range's points (kept while the new one loads) would stretch the time axis.
+  // Fetch TCP/UDP connection history only when `sub === 'conn'` and match it to the active `h.range`.
   const connQuery = useConnHistory(uuid, range, settings.refreshSeconds, sub === 'conn')
   const conn = connQuery.data && connQuery.data.range === h?.range ? connQuery.data.points : connQuery.isError ? null : undefined
   const cpuStats = useMemo(() => rangeStats(cpu, h?.interval, h?.end), [cpu, h?.interval, h?.end])
@@ -92,7 +89,6 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
   const memTotal = (st?.ram_total || r.node.mem_total) / GIB || null
   const diskTotal = (st?.disk_total || r.node.disk_total) / GIB || null
   const events = useMemo(() => inferEvents(cpu, mem, memTotal, r.online, r.lastSeen), [cpu, mem, memTotal, r.online, r.lastSeen])
-  // The events also mark their buckets: CPU rises and falls on the CPU chart, highs on memory.
   const marks = useMemo(() => {
     const on = settings.showEvents ? events : []
     const of = (kinds: ChartMark['kind'][]) => on.flatMap((e) => (kinds.includes(e.kind as ChartMark['kind']) ? [{ time: e.time / 1000, kind: e.kind as ChartMark['kind'] }] : []))
@@ -102,7 +98,7 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
   const price = r.cpu ?? cpuStats?.close ?? null
   const open = cpuStats?.open ?? null
   const change = finite(price) && finite(open) ? price - open : null
-  // Relative change is noise when the range opens near zero.
+  // Omit relative percentage change when opening CPU is below 5% to avoid noisy ratios.
   const changePct = finite(change) && finite(open) && open >= 5 ? (change / open) * 100 : null
   const dir = !r.online ? 'off' : finite(change) ? (change > 0.05 ? 'up' : change < -0.05 ? 'down' : 'flat') : 'flat'
   const hot = r.online && finite(r.cpu) && r.cpu >= HOT.cpu
@@ -113,19 +109,14 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
   const retryHistory = useCallback(() => void refetchHistory(), [refetchHistory])
   const refetchConn = connQuery.refetch
   const retryConn = useCallback(() => void refetchConn(), [refetchConn])
-  // Charts refit when data for a new range (or node) arrives, not when the range is clicked.
   const dataKey = `${uuid}-${h?.range}`
-  // A shared crosshair, zoom or pin belongs to the data it was made on.
   useEffect(() => resetSync(), [dataKey])
 
-  // A day of the availability strip shown in the charts: the shortest range that reaches back to
-  // its start (the current one if it already does, else the longest there is), zoomed to the day
-  // and pinned where its first offline stretch begins. A range still loading takes the day along
-  // and gets it once its data is here; set any earlier, the reset above would clear it.
+  // "Show in charts" from the availability strip: select the shortest range covering `from`, zoom
+  // all charts to `[from, to]`, and pin the start of the day's first reporting gap.
   const reach = now - RANGE_SPEC[available.ranges[available.ranges.length - 1] ?? range].hours * 3_600_000
   const pendingDay = useRef<{ uuid: string; from: number; to: number; pin: number | null; range: Range } | null>(null)
-  // Pin first: a pin out of view slides each chart's window to it, and lightweight-charts applies a
-  // new window late, so the slide would land after the day's window and undo it.
+  // Apply `setPin` before `shareRange` so `revealTime` does not override the target day's zoom window.
   const applyDay = (d: { from: number; to: number; pin: number | null }) => {
     setPin(d.pin === null ? null : d.pin / 1000)
     shareRange('uptime', { from: d.from / 1000, to: d.to / 1000, key: dataKey })
@@ -142,7 +133,6 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
       pendingDay.current = day
       if (day.range !== range) onRange(day.range)
     }
-    // On a phone the charts are up the page.
     document.querySelector('.detail-main .chart-panel')?.scrollIntoView({ block: 'nearest' })
   }
   useEffect(() => {
@@ -154,49 +144,37 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
     }
     if (h?.range !== day.range) return
     pendingDay.current = null
-    // The charts take in the new range's data over the next frame; a window set in the same tick
-    // finds no bars to place it on and is lost to their fit.
+    // Wait two animation frames so lazy charts finish `setData`/`fitContent` for the new range before applying the target day zoom.
     let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(() => applyDay(day))))
     return () => cancelAnimationFrame(frame)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uuid, h?.range, dataKey])
 
-  // The pinned time, shown once for all charts: a chip in the CPU chart's head, and on phones a bar
-  // held at the foot of the screen while the page scrolls (last in the page, so it pushes nothing
-  // down under the finger that pinned). The chip fades while another time is hovered.
   const pin = useChartSync((st) => st.pin)
   const pinText = pin === null ? '' : crosshairLabel(pin as Time)
   const cpuTimes = useMemo(() => cpu.map((x) => x.time), [cpu])
-  // Compared by CPU bucket: a chart of another span may name the same bucket by another time.
   const away = useChartSync((st) => {
     if (st.time === null || st.pin === null || st.time === st.pin) return false
     const at = bucketAt(cpuTimes, st.time, h?.interval)
     return at < 0 || at !== bucketAt(cpuTimes, st.pin, h?.interval)
   })
-  // Phones: thin candles are hard to tap exactly, so the bar steps the pin to the next bucket with
-  // samples each way (as ←/→ on a chart do), and stops at the ends.
   const samples = useMemo(() => cpu.filter(isCandle).map((x) => x.time), [cpu])
   const prevPin = pin === null ? null : stepTime(samples, pin, -1)
   const nextPin = pin === null ? null : stepTime(samples, pin, 1)
-  // A pin the window has moved past (a refresh slides it forward) goes too, instead of every chart
-  // reading a time it no longer has.
+  // Clear `pin` automatically if a sliding refresh moves the window past the pinned bucket.
   const passed = pin !== null && !stale && cpuTimes.length > 0 && pin < cpuTimes[0]
   useEffect(() => {
     if (passed) clearPin()
   }, [passed])
-  // Said to screen readers: the pin as it moves, and its clearing.
   const [hadPin, setHadPin] = useState(false)
   if (pin !== null && !hadPin) setHadPin(true)
 
-  // Paging to another node keeps the banner, the panels and the chart instances; only the content
-  // under the banner gives a short fade so the change of node registers.
   const grid = useRef<HTMLDivElement>(null)
   const reduce = useReducedMotion()
   const shownUuid = useRef(uuid)
   useEffect(() => {
     if (shownUuid.current === uuid) return
     shownUuid.current = uuid
-    // A long page (phones) starts over at the top for the next node.
     grid.current?.closest('.drawer')?.scrollTo({ top: 0 })
     if (!reduce) grid.current?.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 120, easing: 'ease-out' })
   }, [uuid, reduce])
@@ -266,8 +244,6 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
   return (
     <div className="detail">
       {phone ? (
-        // Phones: a bar held at the top while the page scrolls, so closing and paging are always at
-        // hand; the reading and its range stats scroll with the page under it.
         <>
           <div className="qb-bar">
             <Dialog.Close asChild>
@@ -330,7 +306,6 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
                 <span className="chart-now num">
                   {t('detail.coverage')} <b>{cpuStats && cpuStats.coverage !== null ? `${Math.round(cpuStats.coverage * 100)}%` : '—'}</b>
                 </span>
-                {/* A reading preference: kept in this browser, and the memory and disk charts follow it. */}
                 <Segmented className="range-tabs look-tabs" value={settings.chartStyle} options={LOOKS} format={(v) => (v === 'line' ? t('common.line') : t('common.candle'))} onChange={setLook} label={t('detail.chartStyle')} />
                 <Segmented className="range-tabs" value={range} options={available.ranges} onChange={onRange} label={t('detail.range')} />
               </div>
@@ -378,15 +353,12 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
         </div>
 
         <aside className="detail-side" aria-label={t('detail.facts')}>
-          {/* On a desktop the facts share the CPU and ping rows, the events taking what is left;
-              elsewhere this wrapper is no box and the panels lay out as the column's own. */}
           <div className="side-stack">
             <LocationPanel r={r} />
             <NetworkPanel r={r} volume={volume} month={traffic.month} total={traffic.total} />
             <InfoPanel r={r} admin={admin} now={now} leadDays={leadDays ?? 7} ops={ops} notice={notice} />
             <EventsPanel events={settings.showEvents ? events : null} failed={historyFailed} now={now} top={<UptimeStrip key={r.node.uuid} r={r} now={now} reach={reach} onShow={showDay} />} />
           </div>
-          {/* Last; on a desktop it sits level with the memory and disk charts. */}
           <LoadPanel r={r} h={h} look={settings.chartStyle} loading={loading} stale={stale} failed={historyFailed} retrying={history.isFetching} onRetry={retryHistory} rangeKey={dataKey} />
         </aside>
       </div>
@@ -395,7 +367,7 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
         <div className="pin-bar" role="group" aria-label={t('chart.pinned', { time: pinText })}>
           <LocateFixed size={14} aria-hidden="true" />
           <b className="num">{pinText}</b>
-          {/* aria-disabled, not disabled: an end reached keeps the focus on its button. */}
+          {/* Use aria-disabled instead of disabled so keyboard focus stays on the button at sample boundaries. */}
           <button type="button" className="icon-btn" onClick={() => prevPin !== null && setPin(prevPin)} aria-disabled={prevPin === null} aria-label={t('chart.pinPrev')}>
             <ChevronLeft size={15} aria-hidden="true" />
           </button>
@@ -428,16 +400,12 @@ export const NodeDetail = memo(function NodeDetail({ rows, order, settings, traf
   const reduce = useReducedMotion()
   const uuid = match?.params.uuid
   const open = !!uuid
-  // A pin, zoom or crosshair goes with the drawer, also while it is still closing (reopened then,
-  // the same node's charts would keep them).
   useEffect(() => {
     if (!open) resetSync()
   }, [open])
-  // Keep the last node during the exit animation.
   const [lastUuid, setLastUuid] = useState(uuid)
   if (uuid && uuid !== lastUuid) setLastUuid(uuid)
   const r = rows.find((x) => x.node.uuid === (uuid ?? lastUuid))
-  // The picked range and ping carrier hold while paging between nodes and reset when the drawer closes.
   const [picked, setPicked] = useState<Range | null>(null)
   const [ping, setPing] = useState<PingPick | null>(null)
   const [sub, setSub] = useState<SubPane>('vol')
@@ -450,10 +418,8 @@ export const NodeDetail = memo(function NodeDetail({ rows, order, settings, traf
     else navigate({ pathname: '/', search: location.search }, { replace: true })
   }, [location.state, location.search, navigate])
 
-  // [ / ] page through the board in its on-screen order, as it was when the drawer opened: a board
-  // sorted by a live value reshuffles every refresh, and paging must not revisit nodes because of it.
-  // A node that was not on screen (filtered out, or opened from a link) pages through every node for
-  // the whole visit, so stepping onto a node that is on screen does not shrink the range midway.
+  // Snapshot the board's visible row order when opening the drawer so `[` / `]` paging stays stable
+  // across live sort refreshes; nodes opened outside the filtered list page across `rows` instead.
   const [snapshot, setSnapshot] = useState<string[] | 'all' | null>(null)
   if (open && !snapshot && r) setSnapshot(order.some((x) => x.node.uuid === r.node.uuid) ? order.map((x) => x.node.uuid) : 'all')
   if (!open && snapshot) setSnapshot(null)
@@ -466,12 +432,12 @@ export const NodeDetail = memo(function NodeDetail({ rows, order, settings, traf
   const step = useCallback(
     (d: number) => {
       if (!nav.length || !r) return
-      // Read the node from the live URL: a quick second press can arrive before the re-render.
+      // Read the active UUID from `window.location.pathname` so rapid consecutive presses advance smoothly.
       let current = r.node.uuid
       try {
         current = decodeURIComponent(window.location.pathname.match(/\/instance\/([^/]+)/)?.[1] ?? current)
       } catch {
-        // malformed escape in a hand-typed URL: keep the rendered node
+        // Malformed URI escape in a manual URL: keep `r.node.uuid`.
       }
       const i = nav.findIndex((x) => x.node.uuid === current)
       const next = i < 0 ? nav[0] : nav[(((i + d) % nav.length) + nav.length) % nav.length]
@@ -505,22 +471,18 @@ export const NodeDetail = memo(function NodeDetail({ rows, order, settings, traf
               asChild
               forceMount
               aria-describedby={undefined}
-              // Esc closes an opened day of the availability strip, then clears a pinned time; the
-              // next one closes the drawer.
+              // Layered `Esc`: close opened availability day -> clear chart pin -> close drawer.
               onEscapeKeyDown={(e) => {
                 if (closeUptimeDay()) return e.preventDefault()
                 if (useChartSync.getState().pin === null) return
                 e.preventDefault()
                 clearPin()
               }}
-              // Focus the drawer itself (announced by its title), not its first button.
               onOpenAutoFocus={(e) => {
                 e.preventDefault()
                 ;(e.currentTarget as HTMLElement | null)?.focus({ preventScroll: true })
               }}
-              // Back on the board, focus the row of the node viewed last; paging may have left the
-              // row that opened the drawer far behind. A node not on the board (filtered out, or
-              // opened from a link) hands focus to the board's first row, not to the page body.
+              // Return focus to the last viewed node's row on the board (falling back to the first visible row).
               onCloseAutoFocus={(e) => {
                 const row = (lastUuid ? document.querySelector<HTMLElement>(`.qrow[data-uuid="${CSS.escape(lastUuid)}"]`) : null) ?? document.querySelector<HTMLElement>('.qrow')
                 if (!row) return

@@ -21,8 +21,8 @@ import { isPermanent, recordRpcError } from './lib/rpc'
 const loadMotionFeatures = () => import('./components/motionFeatures').then((m) => m.default)
 
 const queryClient = new QueryClient({
-  // Watch every query and mutation in one place so a -32601 (Method not found) from any feature
-  // — including charts, sparklines, or ping stats — surfaces the minimum Komari version notice.
+  // Observe all queries and mutations centrally so any JSON-RPC -32601 (Method not found) response
+  // surfaces the minimum Komari version banner.
   queryCache: new QueryCache({ onError: recordRpcError }),
   mutationCache: new MutationCache({ onError: recordRpcError }),
   defaultOptions: {
@@ -34,19 +34,18 @@ const queryClient = new QueryClient({
   },
 })
 
-// The first render waits for the visitor's language (a small chunk), so no text changes under them.
+// Await the active locale chunk before first mount to avoid untranslated text flashes.
 void i18nReady.then(() =>
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <CrashBoundary area="app">
         <QueryClientProvider client={queryClient}>
           <BrowserRouter basename={import.meta.env.BASE_URL}>
-            {/* The board's search, group, filter and sort live in the URL query (lib/board.ts). */}
+            {/* Sync board search, group tab, quick filter, and sort with URL query parameters (src/lib/board.ts). */}
             <NuqsAdapter>
               <MotionConfig reducedMotion="user">
                 <LazyMotion features={loadMotionFeatures} strict>
-                  {/* Hints open after a short rest, then at once while moving between triggers; they
-                      close when the pointer leaves the trigger, so none sits over what it points at. */}
+                  {/* Open tooltips after a brief rest, skip delay while moving across triggers, and dismiss immediately on pointer leave. */}
                   <Tooltip.Provider delayDuration={400} skipDelayDuration={300} disableHoverableContent>
                     <App />
                   </Tooltip.Provider>

@@ -9,14 +9,13 @@ import { buildUptime, nextDayStart, UPTIME_DAYS, type UptimeDay } from '../../li
 import { Tip } from '../primitives'
 import { closeUptimeDay, focusDayBar, useOpenDay } from './uptimeDay'
 
-/** Floored, so a day with any time offline never reads 100%. */
+/** Floors percentages so any day with non-zero downtime never rounds up to `100%`. */
 function share(ratio: number, digits: number) {
   if (ratio >= 1) return '100%'
   const f = 10 ** digits
   return `${(Math.floor(ratio * 100 * f) / f).toFixed(digits)}%`
 }
 
-/** At most this many offline stretches are listed; the rest are counted. */
 const MAX_GAPS = 3
 
 function useDayText() {
@@ -38,12 +37,9 @@ function useDayText() {
 }
 
 /**
- * Up to 30 days of availability, one bar a day, today at the right end. A bar's color and height
- * both give its level, so a dip shows without telling the colors apart. Pointing at a bar (or
- * focusing it) shows its day in a floating tip; clicking or tapping opens the day under the strip,
- * and a finger dragged along the strip opens each day it passes. An opened day the charts reach
- * back to (`reach`, ms) can be shown in them (`onShow`: the day's window and where its first
- * offline stretch begins, ms).
+ * 30-day availability strip encoding daily grades by both color and bar height.
+ * Supports roving-tabindex keyboard navigation (`←`/`→`/`Home`/`End`), horizontal touch scrubbing,
+ * and jumping to `onShow` for days within `reach` (ms).
  */
 export function UptimeStrip({ r, now, reach, onShow }: { r: Row; now: number; reach: number; onShow: (from: number, to: number, pin: number | null) => void }) {
   const { t } = useTranslation()
@@ -65,17 +61,13 @@ export function UptimeStrip({ r, now, reach, onShow }: { r: Row; now: number; re
   const asOf = q.data?.asOf ?? now
 
   const openDay = (i: number | null) => useOpenDay.setState({ uuid, day: i === null ? null : days[i].day })
-  // One tab stop for the strip: the opened day, else today; arrows move between the days.
   const stop = open >= 0 ? open : days.length - 1
   const focusBar = (i: number) => bars.current?.querySelectorAll<HTMLButtonElement>('.ubar')[i]?.focus()
 
-  // Touch: a finger that moves to another bar opens each day it passes; a plain tap toggles as a
-  // click does. The strip lets vertical moves scroll the page (touch-action), which cancels this.
   const drag = useRef<{ start: number | null; moved: boolean } | null>(null)
   const barAt = (x: number) => {
     const box = bars.current?.getBoundingClientRect()
     if (!box) return null
-    // Columns are as wide as (width + gap) / 30, the gap being 3px.
     const i = Math.floor(((x - box.left) / (box.width + 3)) * UPTIME_DAYS) - (UPTIME_DAYS - days.length)
     return i >= 0 && i < days.length ? i : null
   }
@@ -106,15 +98,12 @@ export function UptimeStrip({ r, now, reach, onShow }: { r: Row; now: number; re
 
   const day = open >= 0 ? days[open] : null
   const dayEnd = day ? nextDayStart(day.day) : 0
-  // At the foot of a column that scrolls, an opened day would land out of sight.
   const opening = day !== null
   useEffect(() => {
     if (opening) dayBox.current?.scrollIntoView({ block: 'nearest' })
   }, [opening])
   const openDayMs = day?.day ?? null
-  // If the opened day drops off the strip while focus is inside its box (e.g. a refresh past
-  // midnight), the box unmounts without closeUptimeDay(); put focus on the strip's tab stop before
-  // the dialog's focus trap sees it land on the page body.
+  // Restore focus to the strip if an expanded day drops off the 30-day window across a midnight refresh.
   useLayoutEffect(() => {
     const was = prevDay.current
     prevDay.current = openDayMs
@@ -125,8 +114,6 @@ export function UptimeStrip({ r, now, reach, onShow }: { r: Row; now: number; re
       if (!document.activeElement || document.activeElement === document.body) focusDayBar(bars.current, was)
     }
   }, [openDayMs, uuid])
-  // The strip is keyed by node: paging on, or closing the drawer, leaves no day open behind it for
-  // Esc to close unseen.
   useEffect(() => () => useOpenDay.setState({ uuid: null, day: null }), [])
   const label = (d: UptimeDay) => t('uptime.bar', { date: text.date(d, now), level: text.level(d), value: share(d.ratio, 1) })
 
@@ -169,7 +156,7 @@ export function UptimeStrip({ r, now, reach, onShow }: { r: Row; now: number; re
             onPointerMove={onMove}
             onPointerCancel={() => (drag.current = null)}
           >
-            {/* The opened day is shown below in full; pointing at it adds no tip. */}
+            {/* Suppress hover tooltip on the currently expanded day since its full details render below. */}
             {days.map((d, i) => (
               <Tip key={d.day} content={i === open ? null : <DayTip d={d} now={now} />} side="bottom" delay={0}>
                 <button
@@ -203,7 +190,7 @@ export function UptimeStrip({ r, now, reach, onShow }: { r: Row; now: number; re
               <b className={`ul-${day.level}`}>{text.level(day)}</b>
               {sameDay(day.day, now) && <span className="dim">{t('uptime.asOf', { time: clock(asOf, false) })}</span>}
               <span className="uptime-day-tools">
-                {/* aria-disabled, not disabled: an end reached keeps the focus on its button. */}
+                {/* Use aria-disabled instead of disabled so keyboard focus stays on the button at strip boundaries. */}
                 <button type="button" className="icon-btn" aria-label={t('uptime.prev')} aria-disabled={open === 0} onClick={() => open > 0 && openDay(open - 1)}>
                   <ChevronLeft size={14} aria-hidden="true" />
                 </button>
@@ -234,7 +221,6 @@ export function UptimeStrip({ r, now, reach, onShow }: { r: Row; now: number; re
   )
 }
 
-/** A day in short, in the tip of its bar. */
 function DayTip({ d, now }: { d: UptimeDay; now: number }) {
   const { t } = useTranslation()
   const text = useDayText()

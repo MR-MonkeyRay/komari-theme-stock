@@ -63,7 +63,7 @@
   color: var(--text-1);
   background: var(--bg-hover);
 }
-/* Sort menu for phones, where the column headers are hidden (see SortMenu). */
+/* Mobile sort menu button shown when table headers are hidden (`SortMenu` in `QuoteBoard.tsx`). */
 .sort-btn {
   display: none;
   justify-content: center;
@@ -130,7 +130,7 @@
   border-top: 1px solid var(--line);
 }
 
-/* The "/" hint is for reaching the box; once inside it says nothing. */
+/* Hide the `/` shortcut badge while the search input holds focus. */
 .search:focus-within kbd {
   display: none;
 }
@@ -233,12 +233,12 @@
   white-space: nowrap;
   text-align: left;
 }
-/* A header longer than its column (some languages) ends in an ellipsis instead of running on. */
+/* Truncate localized column headers that exceed column width. */
 .th-text {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Header cells share column classes with row cells; keep them single-line. */
+/* Override shared `.c-*` column rules inside `.qhead` to keep headers single-line. */
 .qhead .th {
   display: flex;
   flex-direction: row;
@@ -249,8 +249,7 @@
 .qhead .c-seen {
   justify-content: flex-end;
 }
-/* Sort buttons fill the header's height as a click target; pull the focus ring inside so the
-   sticky top bar does not clip it, with 4px of horizontal bleed into the column gap. */
+/* Stretch sort buttons to full header height with 4px horizontal bleed and an inset focus ring. */
 .qhead button.th {
   align-self: stretch;
   margin: 0 -4px;
@@ -266,7 +265,7 @@ button.th:hover {
 .th.is-sorted {
   color: var(--accent);
 }
-/* A faint ⇅ on every sortable header says it can be clicked. */
+/* Subtle `⇅` affordance on sortable column headers. */
 .sort-mark {
   font-size: 9px;
   opacity: 0.3;
@@ -331,13 +330,12 @@ button.th:hover .sort-mark {
 
 .row-wrap {
   position: relative;
-  /* Rows off screen skip style, layout and paint; `auto` keeps each row's last measured height
-     so the scrollbar does not jump. Nothing in a row draws outside it (the focus ring is inset). */
+  /* Skip style/layout/paint for off-screen rows while caching measured height (`auto 52px`) to prevent scroll jumps. */
   content-visibility: auto;
   contain-intrinsic-size: auto 52px;
 }
 
-/* A button: as wide as the list, its text laid out like the header's. */
+/* Full-width interactive row button sharing the header's CSS grid template. */
 .qrow {
   position: relative;
   width: 100%;
@@ -408,11 +406,11 @@ button.th:hover .sort-mark {
   color: var(--brand-text);
   opacity: 0.85;
 }
-/* Faded, the light theme's brand text would drop below 4.5:1. */
+/* Keep full opacity on light theme so `--brand-text` stays >= 4.5:1 contrast. */
 :root[data-theme='light'] .node-code em {
   opacity: 1;
 }
-/* A node hidden in Komari's admin, shown because the viewer is logged in. */
+/* Badge marking admin-hidden nodes (`hidden: true`) visible to signed-in sessions. */
 .hidden-tag {
   margin-left: 6px;
   padding: 0 4px;
@@ -478,7 +476,7 @@ button.th:hover .sort-mark {
   font-weight: 650;
   white-space: nowrap;
 }
-/* Load level is a separate channel from rise/fall: amber text for high, a badge for critical. */
+/* Encode usage severity orthogonally to rise/fall direction: amber text at >= 70%, red-tinted badge at >= 85%. */
 .metric.is-warn .m-value {
   color: var(--warn);
 }
@@ -495,7 +493,7 @@ button.th:hover .sort-mark {
 .metric .meter {
   grid-area: viz;
 }
-/* Quote style: price over change on the left, intraday trail on the right. */
+/* Side-by-side metric cell layout: value + delta stacked on the left, 1-hour sparkline on the right. */
 .metric.has-spark {
   grid-template-columns: 56px minmax(0, 1fr);
   grid-template-areas: 'nums viz';
@@ -619,7 +617,7 @@ button.th:hover .sort-mark {
   border-radius: 50%;
   box-shadow: 0 0 0 1.5px color-mix(in srgb, currentColor 24%, transparent);
 }
-/* Offline: the trail stops where reporting stopped, with a hollow end point. */
+/* Hollow endpoint marker indicating where an offline node stopped reporting. */
 .spark.is-stopped .spark-dot {
   background: var(--bg-panel);
   box-shadow: inset 0 0 0 1.5px currentColor;
@@ -649,10 +647,8 @@ button.th:hover .sort-mark {
 button.th:hover .th-help {
   opacity: 0.9;
 }
-/* A traffic column whose sums only cover part of their period (older data past retention): its ?
-   turns amber, and its hint says from when they count. The cells stay unmarked: with Komari's
-   default one-day retention every sum is partial from the same day, so one mark per column is
-   enough, and the figures keep their unit colors. */
+/* Highlight column help icon in amber when traffic totals are truncated by metric retention;
+   keep row figures unmarked so unit-magnitude colors remain uncluttered. */
 .th-help.is-partial {
   color: var(--warn);
   opacity: 0.9;
@@ -684,8 +680,7 @@ button.th:hover .th-help {
 .pair-down .arrow {
   color: var(--net-down);
 }
-/* Sizes colored by unit (.unit-* in base.css): the hue names the unit, the neutral arrows the
-   direction. The phone .c-net override below still wins. */
+/* Neutralize direction arrows when figures carry byte-unit colors (`base.css`); overridden on phone viewports below. */
 .by-unit .arrow {
   color: var(--text-3);
 }
@@ -702,7 +697,7 @@ button.th:hover .th-help {
   flex-wrap: wrap;
   gap: 4px;
 }
-/* One line in the table; the full list is in the title tooltip. */
+/* Keep board tags on one line; full tag list is shown in a hover tooltip (`Tip`). */
 .c-tags .tags {
   flex-wrap: nowrap;
   overflow: hidden;
@@ -734,7 +729,7 @@ button.th:hover .th-help {
 .tag-more {
   color: var(--text-3);
 }
-/* Let board tags shrink and ellipsize so a long one does not clip the +N count. */
+/* Allow tag chips to shrink and truncate without clipping the trailing `+N` overflow badge. */
 .c-tags .tag {
   min-width: 0;
   flex-shrink: 1;
@@ -764,7 +759,7 @@ button.th:hover .th-help {
   transform: translateX(2px);
 }
 
-/* Offline rows read as suspended quotes. */
+/* Dim metric columns on offline rows to resemble suspended quotes. */
 .qrow.is-off .metric,
 .qrow.is-off .c-load,
 .qrow.is-off .c-net,
@@ -840,7 +835,7 @@ div.empty p {
   }
 }
 
-/* Laptop widths: value and Δ on one line, trail underneath at full column width. */
+/* Laptop breakpoint: place value and delta inline above a full-width sparkline. */
 @media (max-width: 1320px) {
   .board {
     --cols: minmax(130px, 1fr) 74px repeat(3, minmax(104px, 1.1fr)) 60px 102px 94px 94px minmax(76px, 0.6fr) 58px;
@@ -876,7 +871,7 @@ div.empty p {
   }
 }
 
-/* Narrow laptops and tablets: this month's traffic stays, load and the all-time total go. */
+/* Tablet breakpoint: hide 1m load and cumulative traffic while keeping monthly traffic. */
 @media (max-width: 1060px) {
   .board,
   .board.no-spark {
@@ -889,9 +884,8 @@ div.empty p {
 }
 
 @media (max-width: 860px) {
-  /* Phones: the board is a watch list, edge to edge. Each node is one row of two lines: name and
-     code, the CPU trail and the CPU reading on the first; memory, disk and the network under the
-     name. Load, traffic, tags, uptime and the last report wait in the drawer (and sort here). */
+  /* Phone watchlist layout: two-line full-bleed rows (line 1: node + CPU sparkline + CPU/delta;
+     line 2: RAM, disk, and live throughput). Secondary columns move to the detail drawer and sort menu. */
   .board-panel {
     border-width: 1px 0;
     border-radius: 0;
@@ -903,8 +897,7 @@ div.empty p {
     padding: 10px calc(12px + env(safe-area-inset-right, 0px)) 10px calc(12px + env(safe-area-inset-left, 0px));
     border-bottom: 0;
   }
-  /* The site name and the index already say what this is: the title stays for screen readers,
-     and the line shows only while a filter or sort chip needs undoing. */
+  /* Visually hide the board heading on phones; collapse `.panel-title` unless removable filter/sort chips are active. */
   .board-panel .panel-title {
     order: 2;
   }
@@ -934,7 +927,7 @@ div.empty p {
     padding: 0 10px;
     border-color: transparent;
   }
-  /* Below 16px, iOS zooms the page into a focused field. */
+  /* Use 16px input text on mobile to prevent iOS Safari auto-zoom on focus. */
   .search input {
     font-size: 16px;
   }
@@ -956,7 +949,7 @@ div.empty p {
     border-color: transparent;
     background: var(--bg-hover);
   }
-  /* Tabs: plain words on one line that scrolls, the chosen one underlined. */
+  /* Horizontally scrollable single-row group tabs with bottom active underline. */
   .tabs {
     flex-wrap: nowrap;
     gap: 18px;
@@ -973,7 +966,7 @@ div.empty p {
   .tab:hover {
     background: none;
   }
-  /* The strip scrolls (and so clips): the focus ring is drawn inside the tab. */
+  /* Inset focus ring so horizontal overflow clipping does not trim it. */
   .tab:focus-visible {
     outline-offset: -2px;
   }
@@ -1004,14 +997,12 @@ div.empty p {
   .row-wrap {
     contain-intrinsic-size: auto 77px;
   }
-  /* A wrapping flex row, not the table's grid: the second line takes its own widths (memory, disk
-     and the network), and on a very narrow screen the network wraps under them instead of
-     overflowing. */
+  /* Switch rows from CSS grid to wrapping flex so RAM, disk, and throughput size naturally and wrap cleanly on ultra-narrow screens. */
   .qrow {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    /* No row gap: the line break below would count it twice; the second line keeps its own. */
+    /* Omit flex `row-gap` because the `::after` line-break item would double it; use `margin-top` on line-2 items instead. */
     gap: 0 10px;
     min-height: 0;
     padding: 9px calc(12px + env(safe-area-inset-right, 0px)) 9px calc(12px + env(safe-area-inset-left, 0px));
@@ -1046,7 +1037,7 @@ div.empty p {
     font-size: 11px;
   }
 
-  /* CPU: the trail, then the reading over its change, right-aligned. */
+  /* Line 1 right side: CPU sparkline followed by right-aligned CPU usage and delta badge. */
   .c-cpu {
     display: contents;
   }
@@ -1096,8 +1087,7 @@ div.empty p {
     background: var(--flat-soft);
   }
 
-  /* The second line: memory and disk as label and figure, the network at the end. It starts under
-     the flag, so French and German fit at 390px too. */
+  /* Line 2: compact RAM and disk figures aligned under the flag, with live throughput pushed right. */
   .c-ram,
   .c-disk {
     display: flex;
@@ -1147,7 +1137,7 @@ div.empty p {
     flex-direction: row;
     gap: 8px;
   }
-  /* The network in the text color: the arrows carry the direction, not the unit's color. */
+  /* Neutralize unit hues on phone rows so directional colors live on the upload/download arrows. */
   .qrow .c-net .pair-line {
     font-size: 12.5px;
     font-weight: 600;
@@ -1164,7 +1154,7 @@ div.empty p {
     color: var(--net-down);
   }
 
-  /* Offline: the state takes the reading's place, and the second line goes. */
+  /* Offline phone rows: replace live CPU reading with the offline status badge and hide line 2. */
   .qrow.is-off .c-state {
     display: flex !important;
     flex: none;
@@ -1185,8 +1175,7 @@ div.empty p {
   }
 }
 
-/* The narrowest phones: the second line a little smaller, so memory, disk and the network keep
-   to one line in every language. */
+/* Sub-380px phones: tighten spacing and font size so line-2 metrics stay on a single line across locales. */
 @media (max-width: 380px) {
   .qrow {
     column-gap: 8px;

@@ -13,13 +13,13 @@ import { newTabKey, useOpenNode } from '../lib/nav'
 import type { ThemeSettings } from '../lib/settings'
 import { Flag, Meter, Pair, Segmented, Sparkline, Tick, Tip } from './primitives'
 
-// Rows re-render only when their own data or these shared extras change; nothing here ticks every
-// second (the "x s ago" label keeps its own clock), so a large board stays cheap between refreshes.
+// Shared board inputs excluding the 1s clock (`Ago` subscribes independently) so rows re-render
+// only when live node status, sparklines, traffic sums, or the 1-minute trail anchor change.
 export interface BoardExtras {
   sparks: Sparks | undefined
   sparksState: 'loading' | 'ready' | 'error'
   traffic: NodeTraffic | undefined
-  /** Current time, refreshed once a minute: moves the 1h trails of nodes that stopped reporting. */
+  /** Minute timestamp advancing the 1h sparkline window for offline nodes. */
   minute: number
 }
 
@@ -48,8 +48,7 @@ export function Tags({ tags, max }: { tags: string; max?: number }) {
   )
 }
 
-/** Columns; `col` names the header (board.col.*). `sub` follows the name in small type; a column
- * with a `hint` explains itself under a ? mark. */
+/** Board column definitions (`key: null` marks non-sortable columns). */
 const HEAD: { key: SortKey | null; col: 'name' | 'state' | 'cpu' | 'ram' | 'disk' | 'load' | 'net' | 'trafficMonth' | 'trafficTotal' | 'tags' | 'seen'; cls: string; trail?: boolean; sub?: string; hint?: 'board.col.trafficMonthHint' | 'board.col.trafficTotalHint'; hintFrom?: 'board.col.trafficMonthHintFrom' | 'board.col.trafficTotalHintFrom' }[] = [
   { key: 'name', col: 'name', cls: 'c-name' },
   { key: 'uptime', col: 'state', cls: 'c-state' },
@@ -64,10 +63,7 @@ const HEAD: { key: SortKey | null; col: 'name' | 'state' | 'cpu' | 'ram' | 'disk
   { key: 'seen', col: 'seen', cls: 'c-seen' },
 ]
 
-/** A traffic sum; for one that only covers part of its period (older data past retention), the
- * hint says from when it counts. The cell itself is not marked: the whole column shares that day,
- * so its header says it once (an amber ?, and the date in its hint, which the keyboard reaches;
- * the cell sits in the row's button and cannot take focus or a tap of its own). */
+/** Renders a per-row traffic sum; partial retention is indicated once on the column header `?` icon and on hover here. */
 function TrafficCell({ cls, label, v }: { cls: string; label: string; v: TrafficSum | undefined }) {
   const { t } = useTranslation()
   const partial = v?.since != null
@@ -80,15 +76,13 @@ function TrafficCell({ cls, label, v }: { cls: string; label: string; v: Traffic
     </Tip>
   )
 }
-/** Disk barely moves within an hour; a wider minimum range keeps its trail visibly flat. */
+/** Minimum vertical span (`pp`) for 1h sparklines so steady metrics render flat rather than magnifying noise. */
 const MIN_SPAN: Record<BoardMetric, number> = { cpu: 6, ram: 6, disk: 10 }
 
-/** Value, Δ vs. the 1h mean and the 1h trail (or a usage bar when trails are off). */
+/** Renders usage percentage, `Δ` (`pp` vs. 1h mean), and either the 1h sparkline or a compact usage bar. */
 function MetricCell({ r, k, x, showSpark, title }: { r: Row; k: BoardMetric; x: BoardExtras; showSpark: boolean; title?: string }) {
   const { t } = useTranslation()
   const value = r[k]
-  // The trail window ends at the node's latest report; a node that stopped reporting drifts left
-  // with the minute clock.
   const end = r.online && r.lastSeen ? r.lastSeen : x.minute
   const trail = showSpark ? metricTrail(r, x.sparks?.get(r.node.uuid), k, end) : null
   return (
@@ -114,10 +108,10 @@ function MetricCell({ r, k, x, showSpark, title }: { r: Row; k: BoardMetric; x: 
   )
 }
 
-/** True while a node's drawer covers the board: its "x s ago" labels stop counting. */
+/** True while the node detail drawer covers the board, pausing relative-age ticks underneath. */
 const Covered = createContext(false)
 
-/** "x s ago" on the shared 1 s clock, so only this label re-renders every second, not its row. */
+/** Subscribes to the shared 1s clock locally so ticking age labels do not re-render entire rows. */
 function Ago({ t }: { t: number | null }) {
   const now = useNow(1000, useContext(Covered))
   return (
@@ -127,18 +121,16 @@ function Ago({ t }: { t: number | null }) {
   )
 }
 
-/** `rank` is the row's place in a sorted board (null when grouped); a change of place slides it. */
+/** Single quote-board row; `rank` is non-null only when a column sort is active so rank changes animate smoothly. */
 const QuoteRow = memo(function QuoteRow({ r, x, showSpark, rank }: { r: Row; x: BoardExtras; showSpark: boolean; rank: number | null }) {
   const { t } = useTranslation()
   const st = r.online ? r.status : undefined
   const memText = st ? `${size(st.ram)} / ${size(st.ram_total || r.node.mem_total)}` : undefined
   const diskText = st ? `${size(st.disk)} / ${size(st.disk_total || r.node.disk_total)}` : undefined
   return (
-    // Only a sorted board reorders. Layout tracking would measure every row on every data refresh;
-    // with the rank as its dependency it measures a row only when its place changes (rows are of
-    // equal height, so a row that keeps its rank keeps its position).
+    // Track layout positions only when sorted (`rank !== null`), using `rank` as `layoutDependency`
+    // to avoid per-refresh DOM measurements when row indices are unchanged.
     <m.div layout={rank !== null ? 'position' : false} layoutDependency={rank} transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }} className="row-wrap">
-      {/* A button that opens the node's drawer (the board's list handles the click, see onRowClick). */}
       <button type="button" aria-haspopup="dialog" className={clsx('qrow', !r.online && 'is-off')} data-uuid={r.node.uuid} aria-label={t(r.node.hidden ? 'board.rowHidden' : 'board.row', { name: r.node.name, region: r.region.name, state: r.online ? t('common.online') : t('common.offline') })}>
         <span className="c-name">
           <Flag code={r.region.code} title={r.region.name} />
@@ -192,16 +184,12 @@ const QuoteRow = memo(function QuoteRow({ r, x, showSpark, rank }: { r: Row; x: 
 
 const SORT_KEYS: SortKey[] = ['cpu', 'ram', 'disk', 'load', 'net', 'month', 'total', 'uptime', 'seen', 'name']
 
-/**
- * Phones hide the column headers, so the sort lives behind a button beside the search box:
- * pick what to order by, then the direction. Hidden on wider screens, where headers sort.
- */
+/** Popover sort selector shown on `<= 860px` viewports where table column headers are hidden. */
 function SortMenu({ sort, grouped, onChange }: { sort: Sort; grouped: boolean; onChange: (s: Sort) => void }) {
   const { t, i18n } = useTranslation()
   const [open, setOpen] = useState(false)
   const dirLabel = useId()
   const dirText = (d: 'asc' | 'desc') => t(`sort.${d}`)
-  // Names are lower case for use inside sentences (by name, descending); as options they start a line.
   const cap = (s: string) => s.charAt(0).toLocaleUpperCase(i18n.language) + s.slice(1)
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
@@ -217,7 +205,6 @@ function SortMenu({ sort, grouped, onChange }: { sort: Sort; grouped: boolean; o
             value={sort?.key ?? 'none'}
             onValueChange={(v) => {
               onChange(v === 'none' ? null : { key: v as SortKey, dir: sort?.key === v ? sort.dir : firstDir(v as SortKey) })
-              // Back to the default order there is no direction to pick, so the menu is done.
               if (v === 'none') setOpen(false)
             }}
             aria-label={t('sort.by')}
@@ -244,7 +231,6 @@ function SortMenu({ sort, grouped, onChange }: { sort: Sort; grouped: boolean; o
   )
 }
 
-// Memoized: the app re-renders every second for its clocks, the board only when its data does.
 export const QuoteBoard = memo(function QuoteBoard({ rows, view, paused, onHold, hiddenCount, showHidden, onToggleHidden, settings, x, loading, searchRef }: { rows: Row[]; view: BoardView; paused: boolean; onHold: (hold: boolean) => void; hiddenCount: number; showHidden: boolean; onToggleHidden: () => void; settings: ThemeSettings; x: BoardExtras; loading: boolean; searchRef: React.RefObject<HTMLInputElement | null> }) {
   const { t } = useTranslation()
   const [{ q: query, quick, sort }, setBoard, flushQuery] = useBoardQuery()
@@ -255,12 +241,11 @@ export const QuoteBoard = memo(function QuoteBoard({ rows, view, paused, onHold,
   const { allGroups, filter, groups: visible, flat } = view
   const count = view.order.length
 
-  // First click: the natural direction; second: reversed; third: back to the grouped board.
+  // Cycle header sort: natural direction -> reversed direction -> unsorted default order.
   const cycleSort = (key: SortKey) =>
     setBoard({ sort: sort?.key !== key ? { key, dir: firstDir(key) } : sort.dir === firstDir(key) ? { key, dir: firstDir(key) === 'asc' ? 'desc' : 'asc' } : null })
 
-  // One set of handlers for every row: a click opens its node, a middle click opens it in a new tab
-  // (without the middle button's autoscroll).
+  // Event delegation across all `.qrow` buttons for primary click and middle-click new-tab opening.
   const rowOf = (e: UIEvent) => (e.target instanceof Element ? e.target.closest<HTMLElement>('.qrow')?.dataset.uuid : undefined)
   const onRowClick = (e: MouseEvent) => {
     const id = rowOf(e)
@@ -272,13 +257,12 @@ export const QuoteBoard = memo(function QuoteBoard({ rows, view, paused, onHold,
   }
   const onRowDown = (e: MouseEvent) => {
     if (e.button !== 1 || !rowOf(e)) return
-    // Keeping focus where it is also keeps a search typed a moment ago from being written to the
-    // address on blur: write it now, so the new tab gets it.
+    // Suppress middle-button autoscroll and flush any pending search query before opening the new tab.
     e.preventDefault()
     flushQuery()
   }
 
-  // ↑/↓ moves between rows like a quote list; Enter opens the row.
+  // `↑` / `↓` moves focus across `.qrow` buttons; `Enter` opens the focused row.
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const id = rowOf(e)
     if (id && newTabKey(e)) return openNode(id, e)
@@ -292,9 +276,8 @@ export const QuoteBoard = memo(function QuoteBoard({ rows, view, paused, onHold,
     e.preventDefault()
   }
 
-  // In the search box: Esc clears a non-empty box (keeping focus) or blurs an empty one; ↓ steps into the list (the first matching row).
+  // Search box shortcuts: `Esc` clears text (or blurs when empty); `↓` focuses the first matching row.
   const onSearchKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    // Keys pressed while an IME is composing belong to the IME (Esc cancels the candidate).
     if (e.nativeEvent.isComposing) return
     if (e.key === 'Escape') {
       if (query) setBoard({ q: '' })
@@ -309,8 +292,7 @@ export const QuoteBoard = memo(function QuoteBoard({ rows, view, paused, onHold,
     }
   }
 
-  // A focused row that leaves the list (filtered out, or the board unmounts) never fires blur,
-  // so release the hold whenever the rows change and neither the mouse nor a row holds it.
+  // Release row-order hold if a focused row unmounts (filtered out) while the pointer is outside the list.
   useEffect(() => {
     const el = listRef.current
     if (!el || (!el.matches(':hover') && !el.querySelector('.qrow:focus-visible'))) onHold(false)
@@ -319,9 +301,7 @@ export const QuoteBoard = memo(function QuoteBoard({ rows, view, paused, onHold,
 
   const cols = clsx('board', !showSpark && 'no-spark')
   const hintId = useId()
-  // Komari's retention is one window for the whole site, so a column's partial sums all count from
-  // the same day (true of every row: a node added later has nothing older anyway). The header says
-  // it once, an amber ? and the date in its hint, in place of a mark on every cell.
+  // Metric retention applies site-wide, so partial traffic columns share a single cutoff date shown on the header `?` icon.
   const partialFrom = useMemo(() => {
     const first = (sums: Map<string, TrafficSum> | undefined) => [...(sums?.values() ?? [])].find((v) => v.since != null)?.since ?? null
     return { month: first(x.traffic?.month), total: first(x.traffic?.total) }
@@ -341,14 +321,12 @@ export const QuoteBoard = memo(function QuoteBoard({ rows, view, paused, onHold,
           <span className="slot num">01</span>
           <h1 id="board-title">{t('board.title')}</h1>
           <span className="count num">{t('board.count', { count })}</span>
-          {/* What is narrowing or reordering the board, each one click from undone. */}
           {quick && (
             <button type="button" className="chip" onClick={() => setBoard({ quick: null })} aria-label={t('board.clearQuick', { label: t(`board.quick.${quick}`) })}>
               {t(`board.quick.${quick}`)}
               <X size={12} aria-hidden="true" />
             </button>
           )}
-          {/* Only a logged-in session gets hidden nodes, so only it sees this toggle. */}
           {hiddenCount > 0 &&
             (showHidden ? (
               <Tip content={t('board.hiddenHint')}>
@@ -372,8 +350,8 @@ export const QuoteBoard = memo(function QuoteBoard({ rows, view, paused, onHold,
           )}
         </div>
         <div className="board-tools">
-          {/* The label covers icon and input only: a button inside a label is not allowed. */}
           <div className="search">
+            {/* Keep only the icon and input inside `<label>`; placing the clear `<button>` inside a label is invalid HTML. */}
             <label className="search-field">
               <Search size={14} aria-hidden="true" />
               <input ref={searchRef} type="search" value={query} onChange={(e) => setBoard({ q: e.target.value })} onKeyDown={onSearchKey} onBlur={flushQuery} placeholder={t('board.searchPlaceholder')} aria-label={t('board.searchLabel')} />
@@ -398,8 +376,6 @@ export const QuoteBoard = memo(function QuoteBoard({ rows, view, paused, onHold,
         </div>
       </div>
 
-      {/* One choice that filters the list below: a Radix radio group, so the tabs are one tab stop
-          and the arrow keys move and pick. */}
       {settings.groupBy !== 'none' && allGroups.length > 1 && (
         <RadioGroup.Root className="tabs" value={filter} onValueChange={(group) => setBoard({ group })} orientation="horizontal" loop aria-label={t('board.groupTabs')}>
           {[{ key: ALL_GROUPS, label: t('common.all'), n: rows.length }, ...allGroups.map((g) => ({ key: g.key, label: g.label, n: g.rows.length }))].map((tab) => (
@@ -412,8 +388,7 @@ export const QuoteBoard = memo(function QuoteBoard({ rows, view, paused, onHold,
         </RadioGroup.Root>
       )}
 
-      {/* While the mouse is over the list or the keyboard is on a row, a sorted board keeps its order
-          (see useHeldOrder). A clicked header keeps focus but must not hold the board. */}
+      {/* Hold sorted row order on mouse hover or `.qrow:focus-visible` (header focus does not hold). */}
       <div
         className={cols}
         ref={listRef}
