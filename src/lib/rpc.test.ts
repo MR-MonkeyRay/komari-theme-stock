@@ -1,5 +1,6 @@
+import { QueryCache, QueryClient } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { RpcError, fetchJson, isAuthDenied, isPermanent, lastLatency, rpc, rpcBatch } from './rpc'
+import { MIN_KOMARI_VERSION, RpcError, describeLoadError, dismissKomariNotice, fetchJson, isAuthDenied, isMethodNotFound, isPermanent, lastLatency, missingMethodOf, recordRpcError, resetKomariCompat, rpc, rpcBatch, useKomariCompat } from './rpc'
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -37,6 +38,7 @@ function stalledBodyFetch(status = 200) {
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
+  resetKomariCompat()
 })
 
 describe('rpc', () => {
@@ -90,7 +92,7 @@ describe('rpc', () => {
 
     const err = await rpc('unknown:method').catch((e: unknown) => e)
     expect(err).toBeInstanceOf(RpcError)
-    expect(err).toMatchObject({ code: -32601, message: 'method not found' })
+    expect(err).toMatchObject({ code: -32601, message: 'method not found', method: 'unknown:method' })
   })
 
   it('still throws the RPC error code and message when an error reply omits jsonrpc or mismatches id', async () => {
@@ -101,7 +103,7 @@ describe('rpc', () => {
 
     const err = await rpc('unknown:method').catch((e: unknown) => e)
     expect(err).toBeInstanceOf(RpcError)
-    expect(err).toMatchObject({ code: -32601, message: 'method not found' })
+    expect(err).toMatchObject({ code: -32601, message: 'method not found', method: 'unknown:method' })
   })
 
   it.each([
@@ -314,7 +316,7 @@ describe('rpcBatch', () => {
 
     const err = await rpcBatch([{ method: 'unknown:method' }]).catch((e: unknown) => e)
     expect(err).toBeInstanceOf(RpcError)
-    expect(err).toMatchObject({ code: -32601, message: 'method not found' })
+    expect(err).toMatchObject({ code: -32601, message: 'method not found', method: 'unknown:method' })
   })
 
   it('throws -32603 when a batch reply is neither an array nor an error object', async () => {
@@ -496,5 +498,109 @@ describe('isAuthDenied', () => {
     expect(isAuthDenied({ code: 401, message: 'fake' })).toBe(false)
     expect(isAuthDenied(null)).toBe(false)
     expect(isAuthDenied(undefined)).toBe(false)
+  })
+})
+
+describe('isMethodNotFound', () => {
+  it('returns true only for RpcError with code -32601', () => {
+    expect(isMethodNotFound(new RpcError(-32601, 'Method not found'))).toBe(true)
+    expect(isMethodNotFound(new RpcError(-32602, 'Invalid params'))).toBe(false)
+    expect(isMethodNotFound(new RpcError(404, 'HTTP 404'))).toBe(false)
+    expect(isMethodNotFound(new Error('Method not found'))).toBe(false)
+    expect(isMethodNotFound({ code: -32601, message: 'Method not found' })).toBe(false)
+    expect(isMethodNotFound(null)).toBe(false)
+  })
+})
+
+describe('describeLoadError', () => {
+  const notice = (version: string) => `Requires Komari ${version}+`
+
+  it('replaces -32601 with the minimum-version notice and keeps the raw message as secondary detail', () => {
+    expect(describeLoadError(new RpcError(-32601, 'Method not found: public:getNodesInformation'), notice)).toEqual({
+      message: `Requires Komari ${MIN_KOMARI_VERSION}+`,
+      detail: 'Method not found: public:getNodesInformation',
+    })
+  })
+
+  it('omits secondary detail when a -32601 error has a blank message', () => {
+    expect(describeLoadError(new RpcError(-32601, '   '), notice)).toEqual({
+      message: `Requires Komari ${MIN_KOMARI_VERSION}+`,
+      detail: null,
+    })
+  })
+
+  it('passes non-32601 errors through unchanged without invoking the version notice', () => {
+    const spy = vi.fn(notice)
+    expect(describeLoadError(new RpcError(502, 'HTTP 502'), spy)).toEqual({ message: 'HTTP 502', detail: null })
+    expect(describeLoadError(new Error('network down'), spy)).toEqual({ message: 'network down', detail: null })
+    expect(describeLoadError(null, spy)).toEqual({ message: '', detail: null })
+    expect(spy).not.toHaveBeenCalled()
+  })
+})
+
+describe('missingMethodOf', () => {
+  it('prefers the called RPC method name even when the server sends a generic message', () => {
+    expect(missingMethodOf(new RpcError(-32601, 'Method not found', 'public:queryMetrics'))).toBe('public:queryMetrics')
+  })
+
+  it('extracts the method name from Komari-style messages when method is not attached', () => {
+    expect(missingMethodOf(new RpcError(-32601, 'Method not found: public:getPingMetricStats'))).toBe('public:getPingMetricStats')
+    expect(missingMethodOf(new RpcError(-32601, 'Method not found'))).toBe('Method not found')
+  })
+
+  it('returns null for non-32601 errors or blank -32601 messages', () => {
+    expect(missingMethodOf(new RpcError(502, 'HTTP 502', 'public:queryMetrics'))).toBeNull()
+    expect(missingMethodOf(new RpcError(-32601, '   '))).toBeNull()
+    expect(missingMethodOf(new Error('Method not found'))).toBeNull()
+  })
+})
+
+describe('recordRpcError and useKomariCompat', () => {
+  it('ignores non-32601 errors and deduplicates missing method names in arrival order', () => {
+    recordRpcError(new RpcError(502, 'HTTP 502', 'public:queryMetrics'))
+    recordRpcError(new Error('network error'))
+    expect(useKomariCompat.getState()).toEqual({ tooOld: false, missingMethods: [], dismissed: false })
+
+    recordRpcError(new RpcError(-32601, 'Method not found', 'public:queryMetrics'))
+    recordRpcError(new RpcError(-32601, 'Method not found: public:queryMetrics', 'public:queryMetrics'))
+    recordRpcError(new RpcError(-32601, 'Method not found', 'public:getPingMetricStats'))
+    expect(useKomariCompat.getState()).toEqual({
+      tooOld: true,
+      missingMethods: ['public:queryMetrics', 'public:getPingMetricStats'],
+      dismissed: false,
+    })
+
+    dismissKomariNotice()
+    expect(useKomariCompat.getState().dismissed).toBe(true)
+
+    resetKomariCompat()
+    expect(useKomariCompat.getState()).toEqual({ tooOld: false, missingMethods: [], dismissed: false })
+  })
+
+  it('still flags tooOld when a -32601 error carries no method name', () => {
+    recordRpcError(new RpcError(-32601, '   '))
+    expect(useKomariCompat.getState()).toEqual({ tooOld: true, missingMethods: [], dismissed: false })
+  })
+
+  it('captures -32601 errors through TanStack QueryCache onError', async () => {
+    const qc = new QueryClient({
+      queryCache: new QueryCache({ onError: recordRpcError }),
+      defaultOptions: { queries: { retry: false } },
+    })
+    try {
+      await qc
+        .fetchQuery({
+          queryKey: ['test-old'],
+          queryFn: () => Promise.reject(new RpcError(-32601, 'Method not found', 'public:queryMetrics')),
+        })
+        .catch(() => {})
+      expect(useKomariCompat.getState()).toEqual({
+        tooOld: true,
+        missingMethods: ['public:queryMetrics'],
+        dismissed: false,
+      })
+    } finally {
+      qc.clear()
+    }
   })
 })

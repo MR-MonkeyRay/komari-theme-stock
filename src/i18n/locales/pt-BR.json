@@ -34,6 +34,8 @@
   "app": {
     "loadFailed": "Não foi possível carregar os nós",
     "loadFailedHint": "Verifique se o backend do Komari está acessível ou se o site está em modo privado.",
+    "komariTooOld": "Este tema requer o Komari {{version}} ou superior.",
+    "missingMethods": "Não suportado pelo servidor: {{methods}}",
     "loginToView": "Entre para ver"
   },
   "top": {
@@ -155,10 +157,10 @@
       "net": "Rede ↑/↓",
       "trafficMonth": "Mês",
       "trafficTotal": "Total",
-      "trafficMonthHint": "Tráfego de upload e download desde o início do mês. Sublinhado pontilhado laranja: só os dados retidos entram na conta.",
-      "trafficTotalHint": "Tráfego de upload e download desde a adição do nó ao Komari. Sublinhado pontilhado laranja: só os dados retidos entram na conta.",
-      "trafficMonthHintFrom": "Tráfego de upload e download desde o início do mês. Sublinhado pontilhado laranja: só os dados retidos desde {{date}} entram na conta.",
-      "trafficTotalHintFrom": "Tráfego de upload e download desde a adição do nó ao Komari. Sublinhado pontilhado laranja: só os dados retidos desde {{date}} entram na conta.",
+      "trafficMonthHint": "Tráfego de upload e download desde o início do mês.",
+      "trafficTotalHint": "Tráfego de upload e download desde a adição do nó ao Komari.",
+      "trafficMonthHintFrom": "Tráfego de upload e download desde o início do mês. Parcial: o Komari só guarda dados desde {{date}}.",
+      "trafficTotalHintFrom": "Tráfego de upload e download desde a adição do nó ao Komari. Parcial: o Komari só guarda dados desde {{date}}.",
       "tags": "Tags",
       "seen": "Sinal"
     },
@@ -166,6 +168,7 @@
     "trafficMonth": "Tráfego mensal",
     "trafficTotal": "Tráfego total",
     "partialSince": "Contabilizado desde {{date}}; dados mais antigos ultrapassaram o período de retenção",
+    "sinceShort": "desde {{date}}",
     "network": "Rede",
     "deltaHint": "Em relação à média da última hora (a linha tracejada)",
     "row": "{{name}} {{region}} {{state}}: ver detalhes",
@@ -283,6 +286,7 @@
     "change": "Var",
     "noSamples": "Nenhuma amostra enviada",
     "noneInRange": "Nenhuma amostra no período selecionado",
+    "loadFailed": "Não foi possível carregar os dados do gráfico",
     "pinned": "Fixado em {{time}}",
     "pinPrev": "Mover o marcador um período antes",
     "pinNext": "Mover o marcador um período depois",
@@ -436,5 +440,12 @@
   },
   "spark": {
     "empty": "Nenhum envio na última hora"
+  },
+  "crash": {
+    "app": "Não foi possível exibir esta página",
+    "board": "Não foi possível exibir a lista de nós",
+    "drawer": "Não foi possível exibir os detalhes do nó",
+    "hint": "Tente de novo ou recarregue a página.",
+    "sectionHint": "O restante da página continua funcionando. Tente de novo ou recarregue a página."
   }
 }

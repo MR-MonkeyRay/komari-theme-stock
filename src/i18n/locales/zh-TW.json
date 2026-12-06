@@ -31,6 +31,8 @@
   "app": {
     "loadFailed": "無法載入節點",
     "loadFailedHint": "請檢查 Komari 後端是否可連線，或網站是否開啟了私人模式。",
+    "komariTooOld": "此主題需要 Komari {{version}} 或更新版本。",
+    "missingMethods": "伺服器不支援：{{methods}}",
     "loginToView": "登入後查看"
   },
   "top": {
@@ -145,10 +147,10 @@
       "net": "網路 ↑/↓",
       "trafficMonth": "本月流量",
       "trafficTotal": "累計流量",
-      "trafficMonthHint": "月初至今的上傳與下載流量。橘色虛線底線表示統計不完整，僅計入保留期間內的資料。",
-      "trafficTotalHint": "節點加入 Komari 以來的上傳與下載流量。橘色虛線底線表示統計不完整，僅計入保留期間內的資料。",
-      "trafficMonthHintFrom": "月初至今的上傳與下載流量。橘色虛線底線表示統計不完整，僅計入 {{date}} 起保留的資料。",
-      "trafficTotalHintFrom": "節點加入 Komari 以來的上傳與下載流量。橘色虛線底線表示統計不完整，僅計入 {{date}} 起保留的資料。",
+      "trafficMonthHint": "月初至今的上傳與下載流量。",
+      "trafficTotalHint": "節點加入 Komari 以來的上傳與下載流量。",
+      "trafficMonthHintFrom": "月初至今的上傳與下載流量。統計不完整：Komari 只保留了 {{date}} 起的資料。",
+      "trafficTotalHintFrom": "節點加入 Komari 以來的上傳與下載流量。統計不完整：Komari 只保留了 {{date}} 起的資料。",
       "tags": "標籤",
       "seen": "最後回報"
     },
@@ -156,6 +158,7 @@
     "trafficMonth": "月流量",
     "trafficTotal": "累計流量",
     "partialSince": "自 {{date}} 起統計，較早的資料已超出保留期",
+    "sinceShort": "{{date}} 起",
     "network": "網路",
     "deltaHint": "較近 1 小時均值（曲線中的虛線）",
     "row": "{{name}} {{region}} {{state}}，查看詳情",
@@ -269,6 +272,7 @@
     "change": "變化",
     "noSamples": "無回報樣本",
     "noneInRange": "所選範圍內沒有樣本",
+    "loadFailed": "圖表資料載入失敗",
     "pinned": "已定位 {{time}}",
     "pinPrev": "定位前移一個時段",
     "pinNext": "定位後移一個時段",
@@ -417,5 +421,12 @@
   },
   "spark": {
     "empty": "近 1 小時無回報資料"
+  },
+  "crash": {
+    "app": "頁面顯示出錯",
+    "board": "節點列表顯示出錯",
+    "drawer": "節點詳情顯示出錯",
+    "hint": "可以重試或重新整理頁面。",
+    "sectionHint": "頁面其餘部分仍可正常使用，可以重試或重新整理頁面。"
   }
 }

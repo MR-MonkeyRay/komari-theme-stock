@@ -5,13 +5,70 @@
   width: 100%;
   max-width: 1680px;
   margin: 0 auto;
-  padding: 12px 24px 16px;
+  padding: 12px calc(24px + env(safe-area-inset-right, 0px)) 16px calc(24px + env(safe-area-inset-left, 0px));
 }
 
 .panel {
   background: var(--bg-panel);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
+}
+
+/* Site-wide compatibility warning shown when Komari answers with -32601 (Method not found). */
+.compat-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 12px;
+  margin-bottom: 10px;
+  background: color-mix(in srgb, var(--warn-soft) 55%, var(--bg-panel));
+  border: 1px solid color-mix(in srgb, var(--warn) 38%, var(--line-strong));
+  border-left: 3px solid var(--warn);
+  border-radius: var(--radius);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-1);
+}
+.detail > .compat-notice {
+  margin-bottom: 0;
+}
+.compat-notice-icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warn);
+}
+.compat-notice-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  flex: 1;
+  min-width: 0;
+}
+.compat-notice-msg {
+  font-weight: 550;
+}
+.compat-notice-detail {
+  font-size: 11.5px;
+  color: var(--text-3);
+  word-break: break-word;
+}
+.compat-notice-close {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: -3px -4px -3px 0;
+  color: var(--text-3);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  transition: color 120ms ease, background-color 120ms ease;
+}
+.compat-notice-close:hover {
+  color: var(--text-1);
+  background: color-mix(in srgb, var(--text-1) 8%, transparent);
 }
 
 .panel-head {
@@ -65,7 +122,7 @@
   padding: 0 4px;
   font-size: 10px;
   font-weight: 700;
-  color: var(--brand);
+  color: var(--brand-text);
   background: var(--brand-soft);
   border-radius: var(--radius-sm);
 }
@@ -119,8 +176,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  height: 48px;
-  padding: 0 24px;
+  height: calc(48px + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) calc(24px + env(safe-area-inset-right, 0px)) 0 calc(24px + env(safe-area-inset-left, 0px));
   background: color-mix(in srgb, var(--bg-app) 88%, transparent);
   backdrop-filter: saturate(140%) blur(10px);
   border-bottom: 1px solid var(--line);
@@ -368,10 +425,9 @@ button.sb-conn:hover .sb-conn-text {
 .index-strip {
   display: grid;
   grid-template-columns: minmax(220px, 1.4fr) repeat(4, minmax(130px, 1fr)) minmax(180px, 1.2fr);
-  /* Same content width as .page (1680px minus its 24px side padding). */
+  /* Same content width as .page (1680px minus its 24px side padding), clearing asymmetric side insets. */
   max-width: calc(1680px - 48px);
-  width: calc(100% - 48px);
-  margin: 12px auto 0;
+  margin: 12px max(calc(24px + env(safe-area-inset-right, 0px)), calc(50% - (1680px - 48px) / 2)) 0 max(calc(24px + env(safe-area-inset-left, 0px)), calc(50% - (1680px - 48px) / 2));
   background: var(--bg-panel);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
@@ -448,6 +504,22 @@ button.ix.is-on,
   color: var(--text-3);
   white-space: nowrap;
 }
+/* A label with a date after it (a partial month): the label gives way first, so the date shows. */
+.ix-label.has-since {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.ix-label.has-since > :is(.ix-long, .ix-short) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ix-since {
+  flex: none;
+  font-size: 10px;
+  font-weight: 500;
+}
 .ix-value {
   display: flex;
   align-items: baseline;
@@ -468,20 +540,24 @@ button.ix.is-on,
 .ix-small {
   font-size: 15px;
 }
-/* Sizes take their unit's color (base.css), the unit a shade softer, as on the board. The figure
-   is one inline box so a partial sum's underline runs under it whole; the unit's margin keeps the
-   value's 6px gap plus its own 1px. */
+/* Sizes take their unit's color (base.css), the unit a shade softer, as on the board; number and
+   unit keep the value's gap. */
+.ix-fig {
+  display: inline-flex;
+  align-items: baseline;
+  gap: inherit;
+}
 .ix-value .ix-fig .unit {
-  margin-left: 7px;
   color: inherit;
   opacity: 0.82;
 }
-/* The rates' arrows stay neutral, as on the board: the hue is the unit's. */
-.ix-rate .ix-dir {
+/* Arrows stay neutral, as on the board: the hue is the unit's. */
+.ix-rate .ix-dir,
+.ix-traffic .ix-arrow {
   color: var(--text-3);
 }
-/* This month's traffic only partly counted (older data past retention): underlined in base.css,
-   the tooltip says from when. */
+/* This month's traffic only partly counted (older data past retention): its label says from
+   when, its hint why. */
 .ix-traffic.is-partial {
   cursor: help;
 }
@@ -490,7 +566,7 @@ button.ix.is-on,
   font-weight: 400;
 }
 .good {
-  color: var(--online);
+  color: var(--online-text);
 }
 .bad {
   color: var(--alert);
@@ -504,10 +580,21 @@ button.ix.is-on,
 .net-down {
   color: var(--net-down);
 }
-/* Phones only: short labels, and arrows on the traffic values in place of the label's ↑ / ↓. */
-.ix-short,
-.ix-arrow {
+/* Phones only: short labels. This month's traffic uses its short label at every width and marks
+   its values with arrows in place of the label's ↑ / ↓, like the rates beside it; the full label
+   stays for screen readers. */
+.ix-short {
   display: none;
+}
+.ix-traffic .ix-short {
+  display: inline;
+}
+.ix-traffic .ix-long {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
 }
 
 .breadth {
@@ -562,7 +649,7 @@ button.ix.is-on,
 .settings-panel.is-popover {
   z-index: 35;
   width: 340px;
-  max-width: calc(100vw - 24px);
+  max-width: calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
   max-height: min(640px, calc(var(--radix-popover-content-available-height) - 8px));
   border-radius: 6px;
   box-shadow: var(--shadow-popover);
@@ -854,8 +941,7 @@ button.ix.is-on,
   bottom: 0;
   left: 0;
   z-index: 41;
-  max-height: 82dvh;
-  padding-bottom: env(safe-area-inset-bottom);
+  max-height: min(82dvh, calc(100dvh - env(safe-area-inset-top, 0px)));
   border-width: 1px 0 0;
   border-radius: 6px 6px 0 0;
 }
@@ -867,14 +953,14 @@ button.ix.is-on,
 }
 .is-sheet .settings-head {
   height: 42px;
-  padding: 0 10px 0 16px;
+  padding: 0 calc(10px + env(safe-area-inset-right, 0px)) 0 calc(16px + env(safe-area-inset-left, 0px));
 }
 .is-sheet .settings-close {
   width: 32px;
   height: 32px;
 }
 .is-sheet .settings-body {
-  padding: 0 16px;
+  padding: 0 calc(16px + env(safe-area-inset-right, 0px)) 0 calc(16px + env(safe-area-inset-left, 0px));
 }
 .is-sheet .seg.seg-fill button {
   height: 32px;
@@ -883,8 +969,8 @@ button.ix.is-on,
   min-height: 44px;
 }
 .is-sheet .settings-foot {
-  height: 44px;
-  padding: 0 10px 0 16px;
+  height: calc(44px + env(safe-area-inset-bottom, 0px));
+  padding: 0 calc(10px + env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) calc(16px + env(safe-area-inset-left, 0px));
 }
 .is-sheet .settings-reset {
   height: 32px;
@@ -935,8 +1021,8 @@ button.ix.is-on,
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 16px;
-  height: 28px;
-  padding: 0 24px;
+  height: calc(28px + env(safe-area-inset-bottom, 0px));
+  padding: 0 calc(24px + env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) calc(24px + env(safe-area-inset-left, 0px));
   font-size: 11px;
   color: var(--text-2);
   background: color-mix(in srgb, var(--bg-thead) 92%, transparent);
@@ -968,7 +1054,7 @@ button.ix.is-on,
   padding: 0 5px;
   font-size: 10px;
   font-weight: 700;
-  color: var(--brand);
+  color: var(--brand-text);
   background: var(--brand-soft);
   border-radius: var(--radius-sm);
 }
@@ -1044,9 +1130,17 @@ button.ix.is-on,
   .page {
     padding: 8px 0 12px;
   }
+  .compat-notice {
+    padding: 9px calc(12px + env(safe-area-inset-right, 0px)) 9px calc(12px + env(safe-area-inset-left, 0px));
+    border-right: 0;
+    border-radius: 0;
+  }
+  .page > .compat-notice {
+    margin-bottom: 8px;
+  }
   .topbar {
-    height: 44px;
-    padding: 0 6px 0 12px;
+    height: calc(44px + env(safe-area-inset-top, 0px));
+    padding: env(safe-area-inset-top, 0px) calc(6px + env(safe-area-inset-right, 0px)) 0 calc(12px + env(safe-area-inset-left, 0px));
     gap: 8px;
   }
   .topbar-tools {
@@ -1103,8 +1197,10 @@ button.ix.is-on,
      network. No boxes: a hairline between the two rows. */
   .index-strip {
     grid-template-columns: repeat(7, minmax(0, 1fr));
+    max-width: none;
     width: 100%;
     margin: 0;
+    padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
     border-width: 0 0 1px;
     border-radius: 0;
   }
@@ -1136,17 +1232,15 @@ button.ix.is-on,
     color: var(--text-1);
   }
   .ix .ix-value .ix-fig .unit {
-    margin-left: 4px;
     color: var(--text-3);
     opacity: 1;
   }
-  .ix .ix-small .ix-fig .unit {
-    margin-left: 3px;
-  }
-  .ix-rate .ix-dir.net-up {
+  .ix-rate .ix-dir.net-up,
+  .ix-traffic .ix-arrow.net-up {
     color: var(--net-up);
   }
-  .ix-rate .ix-dir.net-down {
+  .ix-rate .ix-dir.net-down,
+  .ix-traffic .ix-arrow.net-down {
     color: var(--net-down);
   }
   .ix:nth-child(n + 4) {
@@ -1163,8 +1257,7 @@ button.ix.is-on,
     overflow: hidden;
     clip: rect(0 0 0 0);
   }
-  .ix-short,
-  .ix-arrow {
+  .ix-short {
     display: inline;
   }
   .ix-value {
@@ -1184,8 +1277,8 @@ button.ix.is-on,
     font-weight: 600;
   }
   .statusbar {
-    height: calc(30px + env(safe-area-inset-bottom));
-    padding: 0 12px env(safe-area-inset-bottom);
+    height: calc(30px + env(safe-area-inset-bottom, 0px));
+    padding: 0 calc(12px + env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) calc(12px + env(safe-area-inset-left, 0px));
     gap: 10px;
   }
   .statusbar {
@@ -1211,6 +1304,7 @@ button.ix.is-on,
   .page-credit {
     display: block;
     margin: 10px 0 0;
+    padding: 0 calc(12px + env(safe-area-inset-right, 0px)) 0 calc(12px + env(safe-area-inset-left, 0px));
     font-size: 11px;
     text-align: center;
   }
@@ -1231,7 +1325,7 @@ button.ix.is-on,
 /* A hint (see Tip): over everything, the drawer and popovers included. */
 .tip {
   z-index: 70;
-  max-width: min(300px, calc(100vw - 16px));
+  max-width: min(300px, calc(100vw - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
   padding: 5px 8px;
   font-size: 11.5px;
   line-height: 1.45;

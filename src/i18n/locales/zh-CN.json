@@ -31,6 +31,8 @@
   "app": {
     "loadFailed": "无法加载节点",
     "loadFailedHint": "请检查 Komari 后端是否可访问，或站点是否开启了私有模式。",
+    "komariTooOld": "此主题需要 Komari {{version}} 或更高版本。",
+    "missingMethods": "服务端不支持：{{methods}}",
     "loginToView": "登录后查看"
   },
   "top": {
@@ -145,10 +147,10 @@
       "net": "网络 ↑/↓",
       "trafficMonth": "本月流量",
       "trafficTotal": "累计流量",
-      "trafficMonthHint": "月初至今的上下行流量。橙色虚线下划线表示统计不全，仅计保留期内的数据。",
-      "trafficTotalHint": "节点加入 Komari 以来的上下行流量。橙色虚线下划线表示统计不全，仅计保留期内的数据。",
-      "trafficMonthHintFrom": "月初至今的上下行流量。橙色虚线下划线表示统计不全，仅计 {{date}} 起保留的数据。",
-      "trafficTotalHintFrom": "节点加入 Komari 以来的上下行流量。橙色虚线下划线表示统计不全，仅计 {{date}} 起保留的数据。",
+      "trafficMonthHint": "月初至今的上下行流量。",
+      "trafficTotalHint": "节点加入 Komari 以来的上下行流量。",
+      "trafficMonthHintFrom": "月初至今的上下行流量。统计不全：Komari 只保留了 {{date}} 起的数据。",
+      "trafficTotalHintFrom": "节点加入 Komari 以来的上下行流量。统计不全：Komari 只保留了 {{date}} 起的数据。",
       "tags": "标签",
       "seen": "最后上报"
     },
@@ -156,6 +158,7 @@
     "trafficMonth": "月流量",
     "trafficTotal": "累计流量",
     "partialSince": "自 {{date}} 起统计，更早的数据已超出保留期",
+    "sinceShort": "{{date}} 起",
     "network": "网络",
     "deltaHint": "较近 1 小时均值（曲线中的虚线）",
     "row": "{{name}} {{region}} {{state}}，查看详情",
@@ -269,6 +272,7 @@
     "change": "变化",
     "noSamples": "无上报样本",
     "noneInRange": "所选范围内没有样本",
+    "loadFailed": "图表数据加载失败",
     "pinned": "已定位 {{time}}",
     "pinPrev": "定位前移一个时段",
     "pinNext": "定位后移一个时段",
@@ -417,5 +421,12 @@
   },
   "spark": {
     "empty": "近 1 小时无上报数据"
+  },
+  "crash": {
+    "app": "页面显示出错",
+    "board": "节点列表显示出错",
+    "drawer": "节点详情显示出错",
+    "hint": "可以重试或刷新页面。",
+    "sectionHint": "页面其余部分仍可正常使用，可以重试或刷新页面。"
   }
 }

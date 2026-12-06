@@ -8,7 +8,7 @@
     "ja": "株式ターミナル風の Komari テーマ：気配板風のノード一覧とローソク足のリソース推移",
     "id": "Tema Komari bergaya terminal saham: daftar node ala papan kuotasi dan grafik sumber daya candlestick"
   },
-  "version": "0.4.9",
+  "version": "0.5.0",
   "author": "MonkeyRay",
   "url": "https://github.com/MR-MonkeyRay/komari-theme-stock",
   "preview": "docs/images/preview.png",
@@ -40,6 +40,85 @@
           "en": "Choose how nodes are grouped on the home page: “大洲” by continent, “后台分组” by each node’s Group field, “不分组” not at all.",
           "ja": "ホームのノードのグループ化方法を選びます。「大洲」は大陸別、「后台分组」は各ノードの「グループ」欄、「不分组」はグループ化しません。",
           "id": "Pilih cara mengelompokkan node di beranda: “大洲” per benua, “后台分组” menurut kolom Grup tiap node, “不分组” tanpa grup."
+        }
+      },
+      {
+        "key": "redUp",
+        "type": "switch",
+        "default": true,
+        "name": {
+          "zh-CN": "默认红升绿降",
+          "zh-TW": "預設紅升綠降",
+          "en": "Red rises by default",
+          "ja": "既定で赤が上昇",
+          "id": "Merah naik secara default"
+        },
+        "help": {
+          "zh-CN": "开启时默认使用红升绿降（东亚习惯），关闭时默认使用绿升红降（欧美习惯）。高负载告警始终为红色，访客可在页面设置中覆盖。",
+          "zh-TW": "開啟時預設使用紅升綠降（東亞習慣），關閉時預設使用綠升紅降（歐美習慣）。高負載警示一律為紅色，訪客可在頁面設定中覆寫。",
+          "en": "When on, red means rising and green means falling (East Asian style); when off, green means rising and red means falling (Western style). High-load alerts are always red. Visitors can override this in display settings.",
+          "ja": "オンでは赤が上昇・緑が下降（東アジア式）、オフでは緑が上昇・赤が下降（欧米式）が既定になります。高負荷アラートは常に赤です。閲覧者は表示設定で変更できます。",
+          "id": "Saat aktif, merah berarti naik dan hijau berarti turun (gaya Asia Timur); saat nonaktif, hijau berarti naik dan merah berarti turun (gaya Barat). Peringatan beban tinggi selalu merah. Pengunjung dapat mengubahnya di pengaturan tampilan."
+        }
+      },
+      {
+        "key": "chartStyle",
+        "type": "select",
+        "options": "candle,line",
+        "default": "candle",
+        "name": {
+          "zh-CN": "默认图表类型",
+          "zh-TW": "預設圖表類型",
+          "en": "Default chart type",
+          "ja": "既定のチャート形式",
+          "id": "Jenis grafik default"
+        },
+        "help": {
+          "zh-CN": "选择节点详情页的默认图表形式：「candle」为蜡烛图，「line」为折线图。访客可在页面设置或详情页中切换。",
+          "zh-TW": "選擇節點詳情頁的預設圖表形式：「candle」為蠟燭圖，「line」為折線圖。訪客可在頁面設定或詳情頁中切換。",
+          "en": "Choose the default chart style on the node details view: “candle” for candlestick charts, “line” for line charts. Visitors can switch this in display settings or on the details view.",
+          "ja": "ノード詳細の既定のチャート形式を選びます。「candle」はローソク足、「line」は折れ線です。閲覧者は表示設定や詳細画面で切り替えられます。",
+          "id": "Pilih jenis grafik default pada detail node: “candle” untuk grafik candle, “line” untuk grafik garis. Pengunjung dapat menggantinya di pengaturan tampilan atau halaman detail."
+        }
+      },
+      {
+        "key": "defaultRange",
+        "type": "select",
+        "options": "1h,6h,24h,3d,7d",
+        "default": "24h",
+        "name": {
+          "zh-CN": "默认时间范围",
+          "zh-TW": "預設時間範圍",
+          "en": "Default time range",
+          "ja": "既定の時間範囲",
+          "id": "Rentang waktu default"
+        },
+        "help": {
+          "zh-CN": "选择节点详情图表的默认时间范围（1h / 6h / 24h / 3d / 7d）。若超出站点的数据保留期，会自动回退到可用的最长范围；访客可在页面设置中覆盖。",
+          "zh-TW": "選擇節點詳情圖表的預設時間範圍（1h / 6h / 24h / 3d / 7d）。若超出站點的資料保留期，會自動回退到可用的最長範圍；訪客可在頁面設定中覆寫。",
+          "en": "Choose the default time range for node detail charts (1h, 6h, 24h, 3d, 7d). If longer than the site’s data retention, the longest available range is used. Visitors can override this in display settings.",
+          "ja": "ノード詳細チャートの既定の時間範囲（1h / 6h / 24h / 3d / 7d）を選びます。サイトのデータ保持期間を超える場合は利用可能な最長範囲になります。閲覧者は表示設定で変更できます。",
+          "id": "Pilih rentang waktu default untuk grafik detail node (1h, 6h, 24h, 3d, 7d). Jika melebihi masa simpan data situs, rentang terpanjang yang tersedia akan dipakai. Pengunjung dapat mengubahnya di pengaturan tampilan."
+        }
+      },
+      {
+        "key": "refreshSeconds",
+        "type": "select",
+        "options": "1s,2s,5s,10s,30s",
+        "default": "10s",
+        "name": {
+          "zh-CN": "默认实时刷新间隔",
+          "zh-TW": "預設即時重新整理間隔",
+          "en": "Default live refresh interval",
+          "ja": "既定のリアルタイム更新間隔",
+          "id": "Interval refresh live default"
+        },
+        "help": {
+          "zh-CN": "选择实时状态轮询的默认间隔（1s / 2s / 5s / 10s / 30s）。访客可在页面设置中覆盖。",
+          "zh-TW": "選擇即時狀態輪詢的預設間隔（1s / 2s / 5s / 10s / 30s）。訪客可在頁面設定中覆寫。",
+          "en": "Choose how often live node status refreshes by default (1s, 2s, 5s, 10s, 30s). Visitors can override this in display settings.",
+          "ja": "リアルタイム状態の既定の更新間隔（1s / 2s / 5s / 10s / 30s）を選びます。閲覧者は表示設定で変更できます。",
+          "id": "Pilih seberapa sering status node live diperbarui secara default (1s, 2s, 5s, 10s, 30s). Pengunjung dapat mengubahnya di pengaturan tampilan."
         }
       }
     ]

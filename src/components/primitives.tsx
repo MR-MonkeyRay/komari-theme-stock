@@ -2,7 +2,7 @@ import * as RadioGroup from '@radix-ui/react-radio-group'
 import { Slot } from '@radix-ui/react-slot'
 import * as Tooltip from '@radix-ui/react-tooltip'
 import clsx from 'clsx'
-import { motion } from 'motion/react'
+import { m } from 'motion/react'
 import { createContext, isValidElement, useContext, useEffect, useId, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { finite, levelOf, sizeParts, unitTint } from '../lib/format'
@@ -102,11 +102,16 @@ const SPARK_H = 24
  * colored by Δ direction. Stretches to its box (size it with CSS); strokes and the dot keep their pixel size.
  * `minSpan` (pp) keeps steady metrics flat instead of amplifying noise; `stopped` draws a hollow end for offline nodes.
  */
-export function Sparkline({ trail, minSpan = 6, stopped = false }: { trail: MetricTrail; minSpan?: number; stopped?: boolean }) {
+export function Sparkline({ trail, minSpan = 6, stopped = false, state = 'ready' }: { trail: MetricTrail; minSpan?: number; stopped?: boolean; state?: 'loading' | 'ready' | 'error' }) {
   const { t } = useTranslation()
   const gid = 'spk' + useId().replace(/[^a-zA-Z0-9_-]/g, '')
   const { points, avg, dir } = trail
-  if (points.length < 2 || avg === null) return <Tip content={t('spark.empty')}><span className="spark spark-empty" /></Tip>
+  if (points.length < 2 || avg === null) {
+    // Keep the quiet dashed placeholder in the narrow table cell; only claim "no reports" when the
+    // request succeeded, not while loading or after a failure.
+    if (state === 'loading') return <span className="spark spark-empty" aria-hidden="true" />
+    return <Tip content={t(state === 'error' ? 'chart.loadFailed' : 'spark.empty')}><span className="spark spark-empty" /></Tip>
+  }
   const vs = points.map((p) => p.v)
   const lo = Math.min(...vs, avg)
   const hi = Math.max(...vs, avg)
@@ -148,7 +153,7 @@ export function Segmented<T extends string>({ value, options, onChange, label, l
     <RadioGroup.Root className={clsx('seg', className)} value={value} onValueChange={(v) => onChange(v as T)} orientation="horizontal" loop aria-label={label} aria-labelledby={labelledBy}>
       {options.map((o) => (
         <RadioGroup.Item key={o} value={o}>
-          {value === o && <motion.span layoutId={pill} className="seg-pill" transition={{ duration: 0.2, ease: [0.2, 0, 0, 1] }} />}
+          {value === o && <m.span layoutId={pill} className="seg-pill" transition={{ duration: 0.2, ease: [0.2, 0, 0, 1] }} />}
           <span className="seg-label num">{format ? format(o) : o}</span>
         </RadioGroup.Item>
       ))}

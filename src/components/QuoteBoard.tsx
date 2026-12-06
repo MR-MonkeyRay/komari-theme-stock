@@ -2,7 +2,7 @@ import * as Popover from '@radix-ui/react-popover'
 import * as RadioGroup from '@radix-ui/react-radio-group'
 import clsx from 'clsx'
 import { ArrowDownUp, Check, ChevronRight, CircleQuestionMark, Eye, EyeOff, Search, X } from 'lucide-react'
-import { motion } from 'motion/react'
+import { m } from 'motion/react'
 import { createContext, memo, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type UIEvent } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import type { NodeTraffic, Sparks, TrafficSum } from '../lib/api'
@@ -17,6 +17,7 @@ import { Flag, Meter, Pair, Segmented, Sparkline, Tick, Tip } from './primitives
 // second (the "x s ago" label keeps its own clock), so a large board stays cheap between refreshes.
 export interface BoardExtras {
   sparks: Sparks | undefined
+  sparksState: 'loading' | 'ready' | 'error'
   traffic: NodeTraffic | undefined
   /** Current time, refreshed once a minute: moves the 1h trails of nodes that stopped reporting. */
   minute: number
@@ -63,15 +64,16 @@ const HEAD: { key: SortKey | null; col: 'name' | 'state' | 'cpu' | 'ram' | 'disk
   { key: 'seen', col: 'seen', cls: 'c-seen' },
 ]
 
-/** A traffic sum; one that only covers part of its period (older data past retention) is
- * underlined and its hint says from when it counts. The cell sits in the row's button, so it cannot
- * take focus or a tap of its own: the column's hint (sort button) says the same for the keyboard. */
+/** A traffic sum; for one that only covers part of its period (older data past retention), the
+ * hint says from when it counts. The cell itself is not marked: the whole column shares that day,
+ * so its header says it once (an amber ?, and the date in its hint, which the keyboard reaches;
+ * the cell sits in the row's button and cannot take focus or a tap of its own). */
 function TrafficCell({ cls, label, v }: { cls: string; label: string; v: TrafficSum | undefined }) {
   const { t } = useTranslation()
   const partial = v?.since != null
   return (
     <Tip content={partial ? t('board.partialSince', { date: monthDay(v.since!) }) : undefined}>
-      <span className={clsx(cls, partial && 'is-partial')}>
+      <span className={cls}>
         <span className="m-label">{label}</span>
         <Pair up={v?.up} down={v?.down} byUnit byMagnitude />
       </span>
@@ -106,7 +108,7 @@ function MetricCell({ r, k, x, showSpark, title }: { r: Row; k: BoardMetric; x: 
             </Tip>
           )}
         </span>
-        {trail ? <Sparkline trail={trail} minSpan={MIN_SPAN[k]} stopped={!r.online} /> : <Meter value={value} />}
+        {trail ? <Sparkline trail={trail} minSpan={MIN_SPAN[k]} stopped={!r.online} state={x.sparksState} /> : <Meter value={value} />}
       </span>
     </Tip>
   )
@@ -135,7 +137,7 @@ const QuoteRow = memo(function QuoteRow({ r, x, showSpark, rank }: { r: Row; x: 
     // Only a sorted board reorders. Layout tracking would measure every row on every data refresh;
     // with the rank as its dependency it measures a row only when its place changes (rows are of
     // equal height, so a row that keeps its rank keeps its position).
-    <motion.div layout={rank !== null ? 'position' : false} layoutDependency={rank} transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }} className="row-wrap">
+    <m.div layout={rank !== null ? 'position' : false} layoutDependency={rank} transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }} className="row-wrap">
       {/* A button that opens the node's drawer (the board's list handles the click, see onRowClick). */}
       <button type="button" aria-haspopup="dialog" className={clsx('qrow', !r.online && 'is-off')} data-uuid={r.node.uuid} aria-label={t(r.node.hidden ? 'board.rowHidden' : 'board.row', { name: r.node.name, region: r.region.name, state: r.online ? t('common.online') : t('common.offline') })}>
         <span className="c-name">
@@ -184,7 +186,7 @@ const QuoteRow = memo(function QuoteRow({ r, x, showSpark, rank }: { r: Row; x: 
           <ChevronRight className="row-arrow" size={14} aria-hidden="true" />
         </span>
       </button>
-    </motion.div>
+    </m.div>
   )
 })
 
@@ -318,13 +320,15 @@ export const QuoteBoard = memo(function QuoteBoard({ rows, view, paused, onHold,
   const cols = clsx('board', !showSpark && 'no-spark')
   const hintId = useId()
   // Komari's retention is one window for the whole site, so a column's partial sums all count from
-  // the same day, which its hint names.
+  // the same day (true of every row: a node added later has nothing older anyway). The header says
+  // it once, an amber ? and the date in its hint, in place of a mark on every cell.
   const partialFrom = useMemo(() => {
     const first = (sums: Map<string, TrafficSum> | undefined) => [...(sums?.values() ?? [])].find((v) => v.since != null)?.since ?? null
     return { month: first(x.traffic?.month), total: first(x.traffic?.total) }
   }, [x.traffic])
+  const fromOf = (h: (typeof HEAD)[number]) => (h.key === 'month' || h.key === 'total' ? partialFrom[h.key] : null)
   const hintOf = (h: (typeof HEAD)[number]) => {
-    const from = h.key === 'month' || h.key === 'total' ? partialFrom[h.key] : null
+    const from = fromOf(h)
     if (from !== null && h.hintFrom) return t(h.hintFrom, { date: monthDay(from) })
     return h.hint ? t(h.hint) : undefined
   }
@@ -400,7 +404,7 @@ export const QuoteBoard = memo(function QuoteBoard({ rows, view, paused, onHold,
         <RadioGroup.Root className="tabs" value={filter} onValueChange={(group) => setBoard({ group })} orientation="horizontal" loop aria-label={t('board.groupTabs')}>
           {[{ key: ALL_GROUPS, label: t('common.all'), n: rows.length }, ...allGroups.map((g) => ({ key: g.key, label: g.label, n: g.rows.length }))].map((tab) => (
             <RadioGroup.Item key={tab.key} value={tab.key} className="tab">
-              {filter === tab.key && <motion.span layoutId="tab-pill" className="tab-pill" transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }} />}
+              {filter === tab.key && <m.span layoutId="tab-pill" className="tab-pill" transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }} />}
               <span className="tab-text">{tab.label}</span>
               <span className="tab-n num">{tab.n}</span>
             </RadioGroup.Item>
@@ -437,7 +441,7 @@ export const QuoteBoard = memo(function QuoteBoard({ rows, view, paused, onHold,
                   {h.trail && showSpark && <small className="th-sub">1h</small>}
                   {h.hint && (
                     <>
-                      <CircleQuestionMark className="th-help" size={11} strokeWidth={2} aria-hidden="true" />
+                      <CircleQuestionMark className={clsx('th-help', fromOf(h) !== null && 'is-partial')} size={11} strokeWidth={2} aria-hidden="true" />
                       <span id={`${hintId}-${h.col}`} hidden>
                         {hintOf(h)}
                       </span>

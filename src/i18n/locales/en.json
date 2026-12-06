@@ -34,6 +34,8 @@
   "app": {
     "loadFailed": "Couldn't load nodes",
     "loadFailedHint": "Check that the Komari backend is reachable, or whether the site is in private mode.",
+    "komariTooOld": "This theme requires Komari {{version}} or newer.",
+    "missingMethods": "Unsupported by server: {{methods}}",
     "loginToView": "Log in to view"
   },
   "top": {
@@ -155,10 +157,10 @@
       "net": "Network ↑/↓",
       "trafficMonth": "This month",
       "trafficTotal": "Total",
-      "trafficMonthHint": "Upload and download traffic since the start of the month. An orange dotted underline marks a partial total based on retained data.",
-      "trafficTotalHint": "Upload and download traffic since the node was added to Komari. An orange dotted underline marks a partial total based on retained data.",
-      "trafficMonthHintFrom": "Upload and download traffic since the start of the month. An orange dotted underline marks a partial total: only data from {{date}} on is retained.",
-      "trafficTotalHintFrom": "Upload and download traffic since the node was added to Komari. An orange dotted underline marks a partial total: only data from {{date}} on is retained.",
+      "trafficMonthHint": "Upload and download traffic since the start of the month.",
+      "trafficTotalHint": "Upload and download traffic since the node was added to Komari.",
+      "trafficMonthHintFrom": "Upload and download traffic since the start of the month. Partial: Komari keeps data only from {{date}} on.",
+      "trafficTotalHintFrom": "Upload and download traffic since the node was added to Komari. Partial: Komari keeps data only from {{date}} on.",
       "tags": "Tags",
       "seen": "Seen"
     },
@@ -166,6 +168,7 @@
     "trafficMonth": "Monthly traffic",
     "trafficTotal": "Total traffic",
     "partialSince": "Counted from {{date}}; older data has passed the retention period",
+    "sinceShort": "since {{date}}",
     "network": "Network",
     "deltaHint": "Against the last hour's mean (the dashed line)",
     "row": "{{name}} {{region}} {{state}}: view details",
@@ -283,6 +286,7 @@
     "change": "Δ",
     "noSamples": "No samples reported",
     "noneInRange": "No samples in the selected range",
+    "loadFailed": "Couldn't load chart data",
     "pinned": "Pinned at {{time}}",
     "pinPrev": "Move the pin one period earlier",
     "pinNext": "Move the pin one period later",
@@ -436,5 +440,12 @@
   },
   "spark": {
     "empty": "No reports in the last hour"
+  },
+  "crash": {
+    "app": "Couldn't display this page",
+    "board": "Couldn't display the node list",
+    "drawer": "Couldn't display node details",
+    "hint": "Try again or reload the page.",
+    "sectionHint": "The rest of the page still works. Try again or reload the page."
   }
 }

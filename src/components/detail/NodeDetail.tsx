@@ -1,7 +1,7 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import clsx from 'clsx'
 import { ChevronLeft, ChevronRight, LocateFixed, X } from 'lucide-react'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { AnimatePresence, m, useReducedMotion } from 'motion/react'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useMatch, useNavigate } from 'react-router'
@@ -13,6 +13,7 @@ import { useIsPhone } from '../../lib/media'
 import { useNow, type Row } from '../../lib/model'
 import { usePrefs, type ChartStyle, type Range, type ThemeSettings } from '../../lib/settings'
 import { HOT } from '../../lib/thresholds'
+import { KomariVersionNotice } from '../KomariVersionNotice'
 import { Flag, Segmented, Tick, Tip } from '../primitives'
 import { EventsPanel, InfoPanel, LocationPanel, NetworkPanel, StatBook } from './Panels'
 import { UptimeStrip } from './Uptime'
@@ -106,7 +107,12 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
   const dir = !r.online ? 'off' : finite(change) ? (change > 0.05 ? 'up' : change < -0.05 ? 'down' : 'flat') : 'flat'
   const hot = r.online && finite(r.cpu) && r.cpu >= HOT.cpu
   const idx = rows.findIndex((x) => x.node.uuid === uuid)
-  const loading = history.isFetching && !h
+  const historyFailed = history.isError && !h
+  const loading = history.isFetching && !h && !historyFailed
+  const refetchHistory = history.refetch
+  const retryHistory = useCallback(() => void refetchHistory(), [refetchHistory])
+  const refetchConn = connQuery.refetch
+  const retryConn = useCallback(() => void refetchConn(), [refetchConn])
   // Charts refit when data for a new range (or node) arrives, not when the range is clicked.
   const dataKey = `${uuid}-${h?.range}`
   // A shared crosshair, zoom or pin belongs to the data it was made on.
@@ -303,6 +309,7 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
         </header>
       )}
 
+      <KomariVersionNotice />
       <div className="detail-grid" ref={grid}>
         <div className="detail-main">
           <section className="panel chart-panel chart-main">
@@ -329,7 +336,7 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
               </div>
             </div>
             <LazyBox kind="chart">
-              <KLineChart look={settings.chartStyle} marks={marks.cpu} slots={cpu} interval={h?.interval} volume={volume} sub={sub} onSub={onSub} conn={conn} format={fmtPct} percent ma loading={loading} stale={stale} offline={!r.online} label={t('detail.cpuTitle')} rangeKey={dataKey} />
+              <KLineChart look={settings.chartStyle} marks={marks.cpu} slots={cpu} interval={h?.interval} volume={volume} sub={sub} onSub={onSub} conn={conn} connRetrying={connQuery.isFetching} onRetryConn={retryConn} format={fmtPct} percent ma loading={loading} stale={stale} failed={historyFailed} retrying={history.isFetching} onRetry={retryHistory} offline={!r.online} label={t('detail.cpuTitle')} rangeKey={dataKey} />
             </LazyBox>
           </section>
 
@@ -348,7 +355,7 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
                 </span>
               </div>
               <LazyBox kind="chart">
-                <KLineChart look={settings.chartStyle} marks={marks.mem} slots={mem} interval={h?.interval} format={fmtGiB} minMove={gibMinMove(memStats)} loading={loading} stale={stale} offline={!r.online} label={t('detail.memUsed')} rangeKey={dataKey} />
+                <KLineChart look={settings.chartStyle} marks={marks.mem} slots={mem} interval={h?.interval} format={fmtGiB} minMove={gibMinMove(memStats)} loading={loading} stale={stale} failed={historyFailed} retrying={history.isFetching} onRetry={retryHistory} offline={!r.online} label={t('detail.memUsed')} rangeKey={dataKey} />
               </LazyBox>
             </section>
             <section className="panel chart-panel chart-mini">
@@ -363,7 +370,7 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
                 </span>
               </div>
               <LazyBox kind="chart">
-                <KLineChart look={settings.chartStyle} slots={disk} interval={h?.interval} format={fmtGiB} minMove={gibMinMove(diskStats)} loading={loading} stale={stale} offline={!r.online} label={t('detail.diskUsed')} rangeKey={dataKey} />
+                <KLineChart look={settings.chartStyle} slots={disk} interval={h?.interval} format={fmtGiB} minMove={gibMinMove(diskStats)} loading={loading} stale={stale} failed={historyFailed} retrying={history.isFetching} onRetry={retryHistory} offline={!r.online} label={t('detail.diskUsed')} rangeKey={dataKey} />
               </LazyBox>
             </section>
           </div>
@@ -377,10 +384,10 @@ function DetailBody({ r, rows, settings, traffic, now, picked, onRange, ping, on
             <LocationPanel r={r} />
             <NetworkPanel r={r} volume={volume} month={traffic.month} total={traffic.total} />
             <InfoPanel r={r} admin={admin} now={now} leadDays={leadDays ?? 7} ops={ops} notice={notice} />
-            <EventsPanel events={settings.showEvents ? events : null} now={now} top={<UptimeStrip key={r.node.uuid} r={r} now={now} reach={reach} onShow={showDay} />} />
+            <EventsPanel events={settings.showEvents ? events : null} failed={historyFailed} now={now} top={<UptimeStrip key={r.node.uuid} r={r} now={now} reach={reach} onShow={showDay} />} />
           </div>
           {/* Last; on a desktop it sits level with the memory and disk charts. */}
-          <LoadPanel r={r} h={h} look={settings.chartStyle} loading={loading} stale={stale} rangeKey={dataKey} />
+          <LoadPanel r={r} h={h} look={settings.chartStyle} loading={loading} stale={stale} failed={historyFailed} retrying={history.isFetching} onRetry={retryHistory} rangeKey={dataKey} />
         </aside>
       </div>
 
@@ -492,7 +499,7 @@ export const NodeDetail = memo(function NodeDetail({ rows, order, settings, traf
         {open && (
           <Dialog.Portal forceMount>
             <Dialog.Overlay asChild forceMount>
-              <motion.div className="drawer-overlay" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduce ? 0 : 0.2 }} />
+              <m.div className="drawer-overlay" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduce ? 0 : 0.2 }} />
             </Dialog.Overlay>
             <Dialog.Content
               asChild
@@ -522,7 +529,7 @@ export const NodeDetail = memo(function NodeDetail({ rows, order, settings, traf
                 row.scrollIntoView({ block: 'nearest' })
               }}
             >
-              <motion.div
+              <m.div
                 className="drawer"
                 initial={{ x: reduce ? 0 : '100%', opacity: reduce ? 0 : 1 }}
                 animate={{ x: 0, opacity: 1, transition: { duration: reduce ? 0 : 0.3, ease: [0.22, 1, 0.36, 1] } }}
@@ -550,7 +557,7 @@ export const NodeDetail = memo(function NodeDetail({ rows, order, settings, traf
                     </div>
                   </div>
                 )}
-              </motion.div>
+              </m.div>
             </Dialog.Content>
           </Dialog.Portal>
         )}

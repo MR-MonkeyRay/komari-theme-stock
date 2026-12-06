@@ -31,6 +31,8 @@
   "app": {
     "loadFailed": "ノードを読み込めません",
     "loadFailedHint": "Komari バックエンドにアクセスできるか、サイトがプライベートモードになっていないかを確認してください。",
+    "komariTooOld": "このテーマには Komari {{version}} 以降が必要です。",
+    "missingMethods": "サーバー未対応：{{methods}}",
     "loginToView": "ログインして表示"
   },
   "top": {
@@ -145,10 +147,10 @@
       "net": "通信 ↑/↓",
       "trafficMonth": "月間",
       "trafficTotal": "累計",
-      "trafficMonthHint": "月初から現在までの送受信トラフィックです。オレンジ色の点線の下線は、保存期間内のデータのみを集計した値です。",
-      "trafficTotalHint": "ノードを Komari に追加してからの送受信トラフィックです。オレンジ色の点線の下線は、保存期間内のデータのみを集計した値です。",
-      "trafficMonthHintFrom": "月初から現在までの送受信トラフィックです。オレンジ色の点線の下線は、{{date}} 以降に保存されたデータのみを集計した値です。",
-      "trafficTotalHintFrom": "ノードを Komari に追加してからの送受信トラフィックです。オレンジ色の点線の下線は、{{date}} 以降に保存されたデータのみを集計した値です。",
+      "trafficMonthHint": "月初から現在までの送受信トラフィックです。",
+      "trafficTotalHint": "ノードを Komari に追加してからの送受信トラフィックです。",
+      "trafficMonthHintFrom": "月初から現在までの送受信トラフィックです。Komari には {{date}} 以降のデータしか残っていないため、一部のみの集計です。",
+      "trafficTotalHintFrom": "ノードを Komari に追加してからの送受信トラフィックです。Komari には {{date}} 以降のデータしか残っていないため、一部のみの集計です。",
       "tags": "タグ",
       "seen": "最終報告"
     },
@@ -156,6 +158,7 @@
     "trafficMonth": "月間トラフィック",
     "trafficTotal": "累計トラフィック",
     "partialSince": "{{date}} から集計、それ以前のデータは保持期間を過ぎています",
+    "sinceShort": "{{date}} から",
     "network": "ネットワーク",
     "deltaHint": "直近1時間の平均との比較（グラフの破線）",
     "row": "{{name}} {{region}} {{state}}、詳細を表示",
@@ -269,6 +272,7 @@
     "change": "変化",
     "noSamples": "報告サンプルなし",
     "noneInRange": "選択範囲にサンプルがありません",
+    "loadFailed": "チャートデータを読み込めません",
     "pinned": "{{time}} にピン留め中",
     "pinPrev": "ピンを1区間前に移動",
     "pinNext": "ピンを1区間後ろに移動",
@@ -417,5 +421,12 @@
   },
   "spark": {
     "empty": "直近1時間に報告データなし"
+  },
+  "crash": {
+    "app": "ページを表示できませんでした",
+    "board": "ノード一覧を表示できませんでした",
+    "drawer": "ノード詳細を表示できませんでした",
+    "hint": "再試行するか、ページを再読み込みしてください。",
+    "sectionHint": "ページの他の部分は引き続き利用できます。再試行するか、ページを再読み込みしてください。"
   }
 }

@@ -1,27 +1,35 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useMatch } from 'react-router'
+import { useLocation, useMatch, useNavigate } from 'react-router'
 import { sessionState, useExpiryLeadDays, useLatestStatus, useMe, useMetricDefinitions, useNodes, usePublicSettings, useSessionSync, useSparklines, useTraffic, type TrafficSum } from './lib/api'
 import { useAppearance } from './lib/appearance'
 import { isPlainShortcut } from './lib/keys'
 import { buildRows, connState, useHeld, useNow } from './lib/model'
-import { isAuthDenied } from './lib/rpc'
-import { useShallow } from 'zustand/react/shallow'
-import { readSiteSettings, usePrefs, type ThemeSettings } from './lib/settings'
+import { describeLoadError, isAuthDenied, isMethodNotFound } from './lib/rpc'
+import { readSiteSettings, resolvePrefs, usePrefs, type ThemeSettings } from './lib/settings'
 import { IndexStrip, StatusBar, TopBar } from './components/Chrome'
 import { bulletins, summarize } from './lib/market'
 import { boardView, useBoardQuery, useHeldOrder, type Quick } from './lib/board'
+import { CrashBoundary } from './components/CrashBoundary'
+import { KomariVersionNotice } from './components/KomariVersionNotice'
 import { QuoteBoard, type BoardExtras } from './components/QuoteBoard'
-import { NodeDetail, type DetailLoadError } from './components/detail/NodeDetail'
+import type { DetailLoadError } from './components/detail/NodeDetail'
+
+const loadNodeDetail = () => import('./components/detail/NodeDetail')
+const NodeDetail = lazy(() => loadNodeDetail().then((m) => ({ default: m.NodeDetail })))
 
 export default function App() {
   const { t, i18n } = useTranslation()
   const lang = i18n.language
   const [appearance, setAppearance] = useAppearance()
   const pub = usePublicSettings()
+  // Wait for the first /api/public response (or its first failure, so a broken endpoint never
+  // blocks the page) before showing rows or opening the drawer, so the site's default color
+  // convention and grouping never flash with built-in defaults first.
+  const pubReady = !pub.isPending || pub.failureCount > 0
   const site = useMemo(() => readSiteSettings(pub.data), [pub.data])
-  const prefs = usePrefs(useShallow(({ redUp, showSparkline, refreshSeconds, defaultRange, showEvents, chartStyle }) => ({ redUp, showSparkline, refreshSeconds, defaultRange, showEvents, chartStyle })))
-  const settings: ThemeSettings = useMemo(() => ({ ...site, ...prefs }), [site, prefs])
+  const overrides = usePrefs((s) => s.overrides)
+  const settings: ThemeSettings = useMemo(() => ({ ...site, ...resolvePrefs(overrides, site) }), [site, overrides])
   const nodes = useNodes()
   const status = useLatestStatus(settings.refreshSeconds)
   const defs = useMetricDefinitions()
@@ -33,9 +41,33 @@ export default function App() {
   const searchRef = useRef<HTMLInputElement>(null)
   // While a node's drawer is open the page behind it holds still: the board, the index strip and
   // the ticker keep what they showed, and only the drawer's own data keeps refreshing.
-  const detailOpen = !!useMatch('/instance/:uuid')
-
+  const detailMatch = useMatch('/instance/:uuid')
+  const detailUuid = detailMatch?.params.uuid
+  const detailOpen = !!detailUuid
+  const navigate = useNavigate()
+  const location = useLocation()
+  const closeDetail = useCallback(() => {
+    if ((location.state as { fromBoard?: boolean } | null)?.fromBoard) navigate(-1)
+    else navigate({ pathname: '/', search: location.search }, { replace: true })
+  }, [location.state, location.search, navigate])
+  // Mount the lazy drawer only after a node route has matched, then keep it mounted so its close
+  // animation still runs. Prefetch its chunk when idle after the board renders so opening is instant.
+  const [detailMounted, setDetailMounted] = useState(detailOpen)
+  if (detailOpen && !detailMounted) setDetailMounted(true)
   useEffect(() => {
+    if (detailMounted) return
+    const prefetch = () => {
+      void loadNodeDetail().catch(() => {})
+    }
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(prefetch, { timeout: 1500 })
+      return () => window.cancelIdleCallback(id)
+    }
+    const id = window.setTimeout(prefetch, 1000)
+    return () => window.clearTimeout(id)
+  }, [detailMounted])
+
+  useLayoutEffect(() => {
     document.documentElement.dataset.convention = settings.redUp ? 'red-up' : 'green-up'
   }, [settings.redUp])
 
@@ -56,7 +88,7 @@ export default function App() {
   // Wait for the first live status before building rows so nodes never flash as all offline before
   // it arrives. A later refetch failure keeps the last data, so this stays true.
   const statusKnown = status.data !== undefined
-  const rows = useMemo(() => (statusKnown ? buildRows(shownNodes, status.data, lang) : []), [statusKnown, shownNodes, status.data, lang])
+  const rows = useMemo(() => (statusKnown && pubReady ? buildRows(shownNodes, status.data, lang) : []), [statusKnown, pubReady, shownNodes, status.data, lang])
   // If the node list beats getMe on an admin's first load and already carries hidden nodes, wait
   // for getMe so sparklines and traffic fire once with the full list instead of twice.
   const waitMe = me.isPending && !!nodeList?.some((n) => n.hidden)
@@ -88,7 +120,8 @@ export default function App() {
   const boardRows = useHeld(rows, holdBoard, admin)
 
   const minute = useNow(60_000)
-  const liveExtras: BoardExtras = useMemo(() => ({ sparks: sparks.data, traffic, minute }), [sparks.data, traffic, minute])
+  const sparksState = sparks.data !== undefined ? 'ready' : sparks.isError ? 'error' : 'loading'
+  const liveExtras: BoardExtras = useMemo(() => ({ sparks: sparks.data, sparksState, traffic, minute }), [sparks.data, sparksState, traffic, minute])
   const extras = useHeld(liveExtras, holdBoard, admin)
 
   const liveMarket = useMemo(() => {
@@ -122,12 +155,14 @@ export default function App() {
   // off `errorUpdateCount` keeps the error panel steady instead of flapping back to skeletons on
   // every automatic retry of `useLatestStatus`.
   const statusFailed = !statusKnown && status.errorUpdateCount > 0
-  const loading = nodes.isLoading || (!statusKnown && !statusFailed)
+  const loading = !pubReady || nodes.isLoading || (!statusKnown && !statusFailed)
   const loadError = nodes.isError ? nodes : statusFailed ? status : null
-  const loadErrorMsg = nodes.isError ? (nodes.error as Error)?.message : status.error?.message || status.failureReason?.message
+  const loadErrorObj = nodes.isError ? nodes.error : (status.error ?? status.failureReason)
+  const versionNotice = useCallback((version: string) => t('app.komariTooOld', { version }), [t])
+  const loadCopy = describeLoadError(loadErrorObj, versionNotice)
 
   const denied = nodesDenied || isAuthDenied(nodes.error)
-  const detailReady = (nodeList !== undefined && statusKnown) || denied
+  const detailReady = (pubReady && nodeList !== undefined && statusKnown) || denied
   // Same errorUpdateCount guard as statusFailed above so retries keep the drawer out of "loading".
   const nodesFailed = nodeList === undefined && !denied && nodes.errorUpdateCount > 0
   const statusDetailFailed = statusFailed && !isAuthDenied(status.error)
@@ -136,27 +171,33 @@ export default function App() {
     if (nodesFailed) void refetchNodes()
     if (statusDetailFailed) void refetchStatus()
   }, [nodesFailed, statusDetailFailed, refetchNodes, refetchStatus])
-  const detailError: DetailLoadError | null = useMemo(
-    () =>
-      !detailReady && (nodesFailed || statusDetailFailed)
-        ? {
-            message: (nodesFailed ? (nodes.error ?? nodes.failureReason) : (status.error ?? status.failureReason))?.message ?? '',
-            retrying: (nodesFailed && nodes.isFetching) || (statusDetailFailed && status.isFetching),
-            onRetry: retryDetail,
-          }
-        : null,
-    [detailReady, nodesFailed, statusDetailFailed, nodes.error, nodes.failureReason, status.error, status.failureReason, nodes.isFetching, status.isFetching, retryDetail],
-  )
+  const detailErrorObj = nodesFailed ? (nodes.error ?? nodes.failureReason) : (status.error ?? status.failureReason)
+  const detailError: DetailLoadError | null = useMemo(() => {
+    if (detailReady || (!nodesFailed && !statusDetailFailed)) return null
+    const copy = describeLoadError(detailErrorObj, versionNotice)
+    return {
+      message: copy.detail ? `${copy.message} (${copy.detail})` : copy.message,
+      retrying: (nodesFailed && nodes.isFetching) || (statusDetailFailed && status.isFetching),
+      onRetry: retryDetail,
+    }
+  }, [detailReady, nodesFailed, statusDetailFailed, detailErrorObj, versionNotice, nodes.isFetching, status.isFetching, retryDetail])
 
   return (
     <>
       <TopBar siteName={siteName} conn={conn} retrying={retrying} updatedAt={status.dataUpdatedAt} onRetry={retry} refreshSeconds={settings.refreshSeconds} me={admin ? me.data : undefined} mePending={me.isPending} appearance={appearance} onAppearance={setAppearance} />
       <IndexStrip m={market} loading={loading} quick={query.quick} onQuick={onQuick} />
       <main className="page">
+        {/* Skip the banner only when the full-page error panel itself is already displaying the -32601 notice. */}
+        {!(loadError && isMethodNotFound(loadErrorObj)) && <KomariVersionNotice />}
         {loadError ? (
           <section className="panel error-panel">
             <h1>{t('app.loadFailed')}</h1>
-            <p className="dim">{loadErrorMsg || t('app.loadFailedHint')}</p>
+            <p className="dim">{loadCopy.message || t('app.loadFailedHint')}</p>
+            {loadCopy.detail && (
+              <p className="dim">
+                <small>{loadCopy.detail}</small>
+              </p>
+            )}
             <div className="error-actions">
               <button type="button" className="tool-btn" onClick={() => void loadError.refetch()} disabled={loadError.isFetching}>
                 {loadError.isFetching ? t('common.retrying') : t('common.retry')}
@@ -169,7 +210,9 @@ export default function App() {
             </div>
           </section>
         ) : (
-          <QuoteBoard rows={boardRows} view={shownView} paused={holdBoard} onHold={setHoldOrder} hiddenCount={hiddenCount} showHidden={showHidden} onToggleHidden={toggleHidden} settings={settings} x={extras} loading={loading} searchRef={searchRef} />
+          <CrashBoundary area="board">
+            <QuoteBoard rows={boardRows} view={shownView} paused={holdBoard} onHold={setHoldOrder} hiddenCount={hiddenCount} showHidden={showHidden} onToggleHidden={toggleHidden} settings={settings} x={extras} loading={loading} searchRef={searchRef} />
+          </CrashBoundary>
         )}
         {/* Phones have no room in the status bar for the credit Komari requires. */}
         <p className="page-credit">
@@ -179,7 +222,13 @@ export default function App() {
         </p>
       </main>
       <StatusBar conn={conn} retrying={retrying} onRetry={retry} items={news} now={now} covered={detailOpen} statusKnown={statusKnown} />
-      <NodeDetail rows={rows} order={view.order} settings={settings} traffic={traffic} now={minute} ready={detailReady} loadError={detailError} />
+      {detailMounted && (
+        <CrashBoundary area="drawer" open={detailOpen} resetKeys={[detailUuid]} onClose={closeDetail}>
+          <Suspense fallback={null}>
+            <NodeDetail rows={rows} order={view.order} settings={settings} traffic={traffic} now={minute} ready={detailReady} loadError={detailError} />
+          </Suspense>
+        </CrashBoundary>
+      )}
     </>
   )
 }

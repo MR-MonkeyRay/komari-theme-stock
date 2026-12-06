@@ -16,7 +16,7 @@
 
 ## Quick Install
 
-You need an existing Komari instance and administrator access. For a useful dashboard on first launch, have at least one node reporting to Komari.
+You need an existing Komari 1.4.3 or newer instance and administrator access. For a useful dashboard on first launch, have at least one node reporting to Komari.
 
 ### Import from GitHub (recommended)
 
@@ -46,10 +46,32 @@ After either method, select **Set as Active Theme** on the **Komari Theme Stock*
 
 ## Settings and metric definitions
 
-- **Site settings:** Choose whether to group nodes by continent (the default), by Komari group, or not at all. Visitors can set the language, switch between light and dark appearance, and choose candlestick or line charts. Visitor preferences are stored in the current browser.
+- **Site and visitor settings:** In Komari’s theme settings, administrators can choose how nodes are grouped (by continent by default, by Komari group, or not at all) and set site-wide defaults for rise/fall colors, chart type (candlestick or line), default time range, and live refresh interval. Visitors can override display preferences, switch language, and choose light or dark appearance; visitor choices are stored in the current browser and reset back to the site defaults.
 - **High load:** An online node counts as high-load at CPU usage of at least 80% or memory usage of at least 90%. This count does not use the one-minute system load value.
 - **Availability and traffic:** Daily availability is estimated from hourly report counts for up to 30 days, subject to Komari’s data retention. Traffic totals that cover only part of the requested period are marked with their start date.
 - **Billing privacy:** The theme only shows billing details to signed-in viewers, but Komari’s public node API can still return prices for public nodes. Leave prices unset if they must stay private on a public site.
+
+## Deployment tips
+
+If you run Komari behind a reverse proxy, make sure `text/javascript` and `image/svg+xml` are included in your compression types (many default nginx configs only list `application/javascript`, leaving the theme’s JS bundle and flag SVGs uncompressed). Komari also serves theme assets without cache headers, so giving the content-hashed files under `/assets/` (`name-<8-char hash>.ext`) a long immutable cache avoids redownloading them on every visit.
+
+For nginx, set `gzip_types` at the `http` or `server` level and add a location for hashed assets reusing your existing `proxy_pass`:
+
+```nginx
+# At http or server level
+gzip on;
+gzip_types text/plain text/css text/javascript application/javascript application/json image/svg+xml;
+
+# Inside your server block
+location ~* ^/assets/.+-[A-Za-z0-9_-]{8}\.(js|css|woff2|svg)$ {
+    proxy_pass http://127.0.0.1:25774; # same upstream as your existing location; copy its proxy_set_header lines too
+    add_header Cache-Control "public, max-age=31536000, immutable";
+}
+```
+
+Note that `add_header` inside a `location` block replaces any `add_header` directives inherited from outer levels, so repeat any site-wide headers (such as HSTS) there if you use them.
+
+If you place a CDN in front of Komari, check that `text/javascript` is enabled in its compression list.
 
 ## Local development
 
@@ -62,10 +84,31 @@ npm run dev:mock
 
 Open the address printed by Vite to see 23 public mock nodes without a Komari backend. Select **Log in** to see the simulated admin view, or visit `/__mock/logout` to return to the guest view.
 
+To test edge cases seen on real sites, switch the mock scenario per browser via `/__mock/scenario/<name>` (sets a cookie and redirects to `/`) or visit `/__mock/scenario/default` to clear it:
+
+- `short-retention`: reports `retention_days: 1` and trims metric history to 1 day (partial traffic sums, shorter availability strip and ranges).
+- `private`: sets `private_site: true` and denies guest API calls until you sign in.
+- `empty`: returns no nodes.
+- `rpc-error`: fails `common:getNodesLatestStatus` with a server error so the load-error panel shows.
+- `old-komari`: answers JSON-RPC `-32601` (Method not found) for `public:queryMetrics` and `public:getPingMetricStats`.
+
 To develop against a running Komari backend, use the Vite proxy. Replace the address if your backend listens elsewhere:
 
 ```bash
 VITE_API_TARGET=http://127.0.0.1:25774 npm run dev
+```
+
+To run the Playwright browser smoke tests against the mock fixture (install Chromium once with `npx playwright install chromium` if needed):
+
+```bash
+npm run build
+npm run e2e
+```
+
+`npm run e2e` reuses an existing `dist/` build when one is present, so build first after local edits. On a machine without a local Playwright browser, set `PLAYWRIGHT_WS_ENDPOINT` to a remote Playwright browser server (and optionally `PLAYWRIGHT_PORT` to change the preview server port):
+
+```bash
+PLAYWRIGHT_WS_ENDPOINT=ws://127.0.0.1:5199/e2e npm run e2e
 ```
 
 Run `npm run package` to build an installable archive at `release/komari-theme-stock-<version>.zip`. See the [Komari theme development guide](https://komari-document.pages.dev/dev/theme) for the package format.

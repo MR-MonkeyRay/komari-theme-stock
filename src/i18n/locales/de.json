@@ -34,6 +34,8 @@
   "app": {
     "loadFailed": "Knoten laden fehlgeschlagen",
     "loadFailedHint": "Prüfen, ob das Komari-Backend erreichbar ist oder die Website im privaten Modus läuft.",
+    "komariTooOld": "Dieses Theme erfordert Komari {{version}} oder neuer.",
+    "missingMethods": "Vom Server nicht unterstützt: {{methods}}",
     "loginToView": "Zum Anzeigen anmelden"
   },
   "top": {
@@ -155,10 +157,10 @@
       "net": "Netz ↑/↓",
       "trafficMonth": "Monat",
       "trafficTotal": "Gesamt",
-      "trafficMonthHint": "Upload- und Download-Traffic seit Monatsbeginn. Orange gepunktet unterstrichen: Es zählen nur die noch gespeicherten Daten.",
-      "trafficTotalHint": "Upload- und Download-Traffic seit dem Hinzufügen des Knotens zu Komari. Orange gepunktet unterstrichen: Es zählen nur die noch gespeicherten Daten.",
-      "trafficMonthHintFrom": "Upload- und Download-Traffic seit Monatsbeginn. Orange gepunktet unterstrichen: Es zählen nur die gespeicherten Daten ab {{date}}.",
-      "trafficTotalHintFrom": "Upload- und Download-Traffic seit dem Hinzufügen des Knotens zu Komari. Orange gepunktet unterstrichen: Es zählen nur die gespeicherten Daten ab {{date}}.",
+      "trafficMonthHint": "Upload- und Download-Traffic seit Monatsbeginn.",
+      "trafficTotalHint": "Upload- und Download-Traffic seit dem Hinzufügen des Knotens zu Komari.",
+      "trafficMonthHintFrom": "Upload- und Download-Traffic seit Monatsbeginn. Unvollständig: Komari bewahrt Daten erst ab {{date}} auf.",
+      "trafficTotalHintFrom": "Upload- und Download-Traffic seit dem Hinzufügen des Knotens zu Komari. Unvollständig: Komari bewahrt Daten erst ab {{date}} auf.",
       "tags": "Tags",
       "seen": "Zuletzt"
     },
@@ -166,6 +168,7 @@
     "trafficMonth": "Monatstraffic",
     "trafficTotal": "Traffic gesamt",
     "partialSince": "Gezählt ab {{date}}; ältere Daten liegen außerhalb der Aufbewahrungsfrist",
+    "sinceShort": "ab {{date}}",
     "network": "Netzwerk",
     "deltaHint": "Gegenüber dem Mittel der letzten Stunde (gestrichelte Linie)",
     "row": "{{name}} {{region}} {{state}}: Details anzeigen",
@@ -283,6 +286,7 @@
     "change": "Änd",
     "noSamples": "Keine Messwerte gemeldet",
     "noneInRange": "Keine Messwerte im gewählten Zeitraum",
+    "loadFailed": "Diagrammdaten konnten nicht geladen werden",
     "pinned": "Markiert bei {{time}}",
     "pinPrev": "Markierung um eine Periode früher setzen",
     "pinNext": "Markierung um eine Periode später setzen",
@@ -436,5 +440,12 @@
   },
   "spark": {
     "empty": "Keine Meldungen in der letzten Stunde"
+  },
+  "crash": {
+    "app": "Diese Seite konnte nicht angezeigt werden",
+    "board": "Die Knotenliste konnte nicht angezeigt werden",
+    "drawer": "Die Knotendetails konnten nicht angezeigt werden",
+    "hint": "Erneut versuchen oder Seite neu laden.",
+    "sectionHint": "Der Rest der Seite bleibt nutzbar. Erneut versuchen oder Seite neu laden."
   }
 }

@@ -31,6 +31,8 @@
   "app": {
     "loadFailed": "Tidak dapat memuat node",
     "loadFailedHint": "Periksa apakah backend Komari dapat dijangkau, atau apakah situs sedang dalam mode privat.",
+    "komariTooOld": "Tema ini memerlukan Komari {{version}} atau yang lebih baru.",
+    "missingMethods": "Tidak didukung server: {{methods}}",
     "loginToView": "Masuk untuk melihat"
   },
   "top": {
@@ -145,10 +147,10 @@
       "net": "Jaringan ↑/↓",
       "trafficMonth": "Bulan",
       "trafficTotal": "Total",
-      "trafficMonthHint": "Trafik unggah dan unduh sejak awal bulan. Garis bawah titik-titik oranye berarti hanya data yang masih tersimpan yang dihitung.",
-      "trafficTotalHint": "Trafik unggah dan unduh sejak node ditambahkan ke Komari. Garis bawah titik-titik oranye berarti hanya data yang masih tersimpan yang dihitung.",
-      "trafficMonthHintFrom": "Trafik unggah dan unduh sejak awal bulan. Garis bawah titik-titik oranye berarti hanya data yang tersimpan sejak {{date}} yang dihitung.",
-      "trafficTotalHintFrom": "Trafik unggah dan unduh sejak node ditambahkan ke Komari. Garis bawah titik-titik oranye berarti hanya data yang tersimpan sejak {{date}} yang dihitung.",
+      "trafficMonthHint": "Trafik unggah dan unduh sejak awal bulan.",
+      "trafficTotalHint": "Trafik unggah dan unduh sejak node ditambahkan ke Komari.",
+      "trafficMonthHintFrom": "Trafik unggah dan unduh sejak awal bulan. Sebagian: Komari hanya menyimpan data sejak {{date}}.",
+      "trafficTotalHintFrom": "Trafik unggah dan unduh sejak node ditambahkan ke Komari. Sebagian: Komari hanya menyimpan data sejak {{date}}.",
       "tags": "Tag",
       "seen": "Terakhir"
     },
@@ -156,6 +158,7 @@
     "trafficMonth": "Trafik bulanan",
     "trafficTotal": "Total trafik",
     "partialSince": "Dihitung sejak {{date}}; data lama sudah melewati masa retensi",
+    "sinceShort": "sejak {{date}}",
     "network": "Jaringan",
     "deltaHint": "Dibandingkan dengan rata-rata 1 jam terakhir (garis putus-putus)",
     "row": "{{name}} {{region}} {{state}}: lihat detail",
@@ -269,6 +272,7 @@
     "change": "Ubah",
     "noSamples": "Tidak ada sampel yang dilaporkan",
     "noneInRange": "Tidak ada sampel dalam rentang yang dipilih",
+    "loadFailed": "Tidak dapat memuat data grafik",
     "pinned": "Disematkan pada {{time}}",
     "pinPrev": "Pindahkan pin ke periode sebelumnya",
     "pinNext": "Pindahkan pin ke periode berikutnya",
@@ -417,5 +421,12 @@
   },
   "spark": {
     "empty": "Tidak ada laporan dalam 1 jam terakhir"
+  },
+  "crash": {
+    "app": "Tidak dapat menampilkan halaman ini",
+    "board": "Tidak dapat menampilkan daftar node",
+    "drawer": "Tidak dapat menampilkan detail node",
+    "hint": "Coba lagi atau muat ulang halaman.",
+    "sectionHint": "Bagian halaman lainnya tetap dapat digunakan. Coba lagi atau muat ulang halaman."
   }
 }
