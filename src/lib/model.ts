@@ -9,7 +9,7 @@ export interface Row {
   status: NodeStatus | undefined
   online: boolean
   region: RegionInfo
-  /** Ticker-like code: continent · country · uuid head, e.g. EU·DE·7C74 */
+  /** Ticker-style identifier (`continent·ISO2` + 4-hex UUID prefix, such as `EU·DE·7C74`). */
   code: { area: string; hash: string }
   cpu: number | null
   ram: number | null
@@ -17,7 +17,7 @@ export interface Row {
   lastSeen: number | null
 }
 
-/** `lang`: the language of the region names. */
+/** Combines static node metadata and live status snapshots into normalized board rows. */
 export function buildRows(nodes: NodeInfo[] | undefined, statuses: Record<string, NodeStatus> | undefined, lang: string): Row[] {
   if (!nodes) return []
   return nodes.map((node) => {
@@ -46,28 +46,28 @@ export type BoardMetric = 'cpu' | 'ram' | 'disk'
 export type Dir = 'up' | 'down' | 'flat'
 
 export interface MetricTrail {
-  /** Percent samples for the last hour, ending at the live value when online. */
+  /** Percentage samples over the trailing hour, appending the latest live reading when newer. */
   points: Trail
-  /** Fixed time axis [now − 1h, now], so a node that went quiet shows where its line stopped. */
+  /** Fixed `[end - 1h, end]` time axis so offline nodes visibly stop where reporting ended. */
   window: [number, number]
-  /** Mean of the stored samples: the dashed reference line. */
+  /** Mean of stored 1h samples (rendered as the dashed reference line). */
   avg: number | null
-  /** Live value minus the 1h mean, in percentage points. */
+  /** Live reading minus 1h mean in percentage points (`null` when fewer than 4 stored samples exist). */
   delta: number | null
   dir: Dir | null
 }
 
 const HOUR = 3600_000
 
-/** Moves smaller than `threshold` percentage points read as flat. */
+/** Classifies `delta` against `±threshold` percentage points (`'flat'` inside the deadband). */
 export function dirOf(delta: number | null | undefined, threshold = 0.5): Dir | null {
   return finite(delta) ? (delta >= threshold ? 'up' : delta <= -threshold ? 'down' : 'flat') : null
 }
 
-/** Per-metric noise floor: memory and disk drift slowly, so small moves are not called out. */
+/** Per-metric deadbands (`pp`) preventing minor RAM/disk drift from coloring as directional moves. */
 const FLAT_BELOW: Record<BoardMetric, number> = { cpu: 0.5, ram: 0.8, disk: 1 }
 
-/** 1h trail (window ending at `end`) for one board metric, in percent, with the live value appended and Δ against the 1h mean. */
+/** Builds a 1-hour percentage trail ending at `end` with mean reference and live `Δ` (`pp`). */
 export function metricTrail(r: Row, set: SparkSet | undefined, key: BoardMetric, end: number): MetricTrail {
   const window: [number, number] = [end - HOUR, end]
   const empty: MetricTrail = { points: [], window, avg: null, delta: null, dir: null }
@@ -85,8 +85,8 @@ export function metricTrail(r: Row, set: SparkSet | undefined, key: BoardMetric,
 }
 
 /**
- * Live-data state for the badges: `connecting` until the first answer, `down` after failed retries,
- * `stale` when the last answer is older than three refresh periods (at least 6 s), else `live`.
+ * Live status connection state: `'connecting'` before first reply, `'down'` on query error,
+ * `'stale'` when elapsed time exceeds `max(6s, 3 * refreshSeconds)`, otherwise `'live'`.
  */
 export type Conn = 'connecting' | 'live' | 'stale' | 'down'
 
@@ -96,8 +96,8 @@ export function connState(q: { isSuccess: boolean; isError: boolean; dataUpdated
   return now - q.dataUpdatedAt > Math.max(6, refreshSeconds * 3) * 1000 ? 'stale' : 'live'
 }
 
-// One timer per interval for the whole page, however many components read it: a hundred "x s
-// ago" labels then update in a single render pass instead of a hundred.
+// Multiplexes one `setInterval` per period across all subscribers so dozens of relative-age labels
+// update in a single batched render pass.
 const clocks = new Map<number, { now: number; subs: Set<() => void>; id: number }>()
 
 function clockFor(ms: number) {
@@ -110,8 +110,6 @@ function subscribeClock(ms: number, cb: () => void) {
   const c = clockFor(ms)
   c.subs.add(cb)
   if (!c.id) {
-    // Normally the value was just read by the first render, and keeping it saves a second render;
-    // it is only old if that render was thrown away and the subscription came later.
     if (Date.now() - c.now >= ms) c.now = Date.now()
     c.id = window.setInterval(() => {
       c.now = Date.now()
@@ -122,7 +120,6 @@ function subscribeClock(ms: number, cb: () => void) {
     c.subs.delete(cb)
     if (!c.subs.size) {
       window.clearInterval(c.id)
-      // The next reader starts a fresh clock instead of rendering an old time first.
       if (clocks.get(ms) === c) clocks.delete(ms)
     }
   }
@@ -131,19 +128,18 @@ function subscribeClock(ms: number, cb: () => void) {
 const still = () => () => {}
 
 /**
- * Current time, refreshed every `ms` milliseconds by a timer shared with every other reader.
- * `paused` stops the updates (the reader keeps the time it last showed) until it turns off again.
+ * Returns current epoch time (ms) updated every `ms` via a shared timer; freezes at the last
+ * rendered timestamp while `paused` is true.
  */
 export function useNow(ms = 1000, paused = false) {
   const subscribe = useCallback((cb: () => void) => (paused ? still() : subscribeClock(ms, cb)), [ms, paused])
   const read = useCallback(() => clockFor(ms).now, [ms])
-  // The clock keeps running for other readers: a render while paused must not pick up its time.
   return useHeld(useSyncExternalStore(subscribe, read), paused)
 }
 
 /**
- * `value` as it was when `hold` turned on (or when `key` last changed while held), for as long as
- * `hold` stays on; the live value otherwise.
+ * Freezes `value` at its snapshot when `hold` becomes true (re-snapshotting if `key` changes while
+ * held), and returns live `value` whenever `hold` is false.
  */
 export function useHeld<T>(value: T, hold: boolean, key?: unknown): T {
   const [held, setHeld] = useState<{ value: T; key: unknown } | null>(null)

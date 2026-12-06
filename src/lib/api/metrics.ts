@@ -12,8 +12,8 @@ export const RANGE_SPEC: Record<Range, { hours: number; points: number }> = {
   '7d': { hours: 168, points: 168 },
 }
 
-// The load chart's 1-minute load and swap ride along so its buckets match the CPU chart's.
-// Only candle series need max/min/last; throughput and swap are read only from avg.
+// Include 1m load and swap in the same batch so all detail charts share identical bucket boundaries.
+// Only OHLC candle series request `max`/`min`/`last`; throughput and swap require `avg` only.
 const CANDLE_KEYS = ['cpu.usage', 'memory.used', 'disk.used', 'load.average'] as const
 const AVG_ONLY_KEYS = ['net.out.rate', 'net.in.rate', 'swap.used'] as const
 export const HISTORY_KEYS = [...CANDLE_KEYS, ...AVG_ONLY_KEYS] as const
@@ -28,8 +28,8 @@ export function useMetricDefinitions() {
 }
 
 /**
- * History ranges this site keeps enough data for (by `cpu.usage` retention; up to 24h is always
- * offered). `ready` is false until the metric definitions have loaded.
+ * Returns time ranges covered by the site's `cpu.usage` retention (`1h`–`24h` are always offered).
+ * `ready` becomes true once `public:listMetricDefinitions` succeeds.
  */
 export function useAvailableRanges() {
   const defs = useMetricDefinitions()
@@ -38,12 +38,12 @@ export function useAvailableRanges() {
   return { ranges, ready: defs.isSuccess }
 }
 
-/** Range to show for a preferred one: itself when available, else the longest available. */
+/** Clamps `preferred` to the longest available range once metric definitions have loaded. */
 export function fitRange(preferred: Range, { ranges, ready }: ReturnType<typeof useAvailableRanges>) {
   return !ready || ranges.includes(preferred) ? preferred : ranges[ranges.length - 1]
 }
 
-/** Point maps keyed by `${metric}|${entity}` -> time(ms) -> value. */
+/** Nested map keyed by `${metric_key}|${entity_id}` -> `timestampMs` -> `value`. */
 export type SeriesMap = Map<string, Map<number, number>>
 
 function toMap(res: MetricQueryResult): SeriesMap {
@@ -57,7 +57,7 @@ function toMap(res: MetricQueryResult): SeriesMap {
 }
 
 export interface HistoryResult {
-  /** The range this data covers; differs from the requested one while another range loads. */
+  /** Time range represented by this payload (may hold the prior range as placeholder data while switching). */
   range: Range
   interval: number
   start: number
@@ -67,7 +67,7 @@ export interface HistoryResult {
 
 const HISTORY_AGGS = ['max', 'min', 'last', 'avg'] as const
 
-/** Fetches one node's history in one batch: max/min/last for candle keys only, avg for all. */
+/** Fetches a node's OHLC and average history in a single JSON-RPC batch request. */
 export async function fetchHistory(uuid: string, range: Range, signal?: AbortSignal): Promise<HistoryResult> {
   const spec = RANGE_SPEC[range]
   const base = { entity_ids: [uuid], hours: spec.hours, max_points: spec.points }
@@ -89,26 +89,25 @@ export async function fetchHistory(uuid: string, range: Range, signal?: AbortSig
   }
 }
 
-/** OHLC source for one node: max/min/last/avg aggregations in one batched request. */
+/** Queries historical OHLC series for one node, keeping same-node placeholder data while switching ranges. */
 export function useHistory(uuid: string | undefined, range: Range, refreshSeconds: number) {
   return useQuery<HistoryResult>({
     queryKey: ['history', uuid, range],
     enabled: !!uuid,
-    // While another range of the same node loads, keep the old one (dimmed); never another node's.
     placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === uuid ? prev : undefined),
     refetchInterval: Math.max(30, refreshSeconds * 10) * 1000,
     queryFn: ({ signal }) => fetchHistory(uuid!, range, signal),
   })
 }
 
-/** Average TCP and UDP connections per bucket, on the CPU chart's range and buckets. */
+/** Per-bucket average TCP and UDP connection counts aligned with the CPU chart's range. */
 export interface ConnPoint {
   time: number
   tcp: number | null
   udp: number | null
 }
 
-/** Connection counts for the CPU chart's sub-pane; fetched only while that view is on. */
+/** Queries TCP/UDP connection history on demand while the CPU sub-pane is set to `'conn'`. */
 export function useConnHistory(uuid: string | undefined, range: Range, refreshSeconds: number, enabled: boolean) {
   const spec = RANGE_SPEC[range]
   return useQuery<{ range: Range; points: ConnPoint[] }>({
@@ -130,7 +129,7 @@ export function useConnHistory(uuid: string | undefined, range: Range, refreshSe
   })
 }
 
-/** 1h CPU %, memory bytes and disk bytes for every node in one request, used by the board sparklines. */
+/** 1-hour CPU (%), memory (bytes), and disk (bytes) samples fetched in one batch for board sparklines. */
 export type Trail = { t: number; v: number }[]
 export interface SparkSet {
   cpu: Trail
@@ -145,8 +144,7 @@ export function useSparklines(uuids: string[], enabled: boolean) {
     queryKey: ['sparklines', uuids.join(',')],
     enabled: enabled && uuids.length > 0,
     refetchInterval: 60_000,
-    // Turned off while a drawer covers the board (the cache stays): back on, it fetches only if its
-    // last data is a full interval old, so opening and closing a few nodes sends nothing.
+    // Keep cached data fresh for 60 s so briefly opening and closing a node drawer triggers no extra fetch.
     staleTime: 60_000,
     placeholderData: (prev) => prev,
     queryFn: async ({ signal }) => {

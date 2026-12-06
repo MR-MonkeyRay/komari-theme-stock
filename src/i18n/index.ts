@@ -4,11 +4,10 @@ import resourcesToBackend from 'i18next-resources-to-backend'
 import { useSyncExternalStore } from 'react'
 import { initReactI18next } from 'react-i18next'
 
-// UI language: the visitor's own choice in the settings, else the first browser language the theme
-// has, else English. Each language is a separate chunk, fetched before the first render.
-//
-// Komari's admin keeps its language under `language` in the same origin, but it also writes there
-// the language it fell back to (English for a Korean browser, say), so it is not read here.
+// UI language resolution: explicit visitor override (`komari-theme-stock.lang`) -> first matching
+// browser locale -> English (`zh-TW` falls back to `zh-CN`). Each locale loads as an isolated chunk.
+// Komari's admin `language` key is intentionally ignored because it overwrites unsupported browser
+// locales (such as Korean) with its own fallback (`en`).
 
 export const LANGUAGES = [
   { code: 'zh-CN', name: '简体中文' },
@@ -28,12 +27,12 @@ export type Lang = (typeof LANGUAGES)[number]['code']
 const CODES: readonly string[] = LANGUAGES.map((l) => l.code)
 const isLang = (v: unknown): v is Lang => typeof v === 'string' && CODES.includes(v)
 
-/** The visitor's choice; absent means automatic. */
+/** Browser `localStorage` key for explicit language selection; absent means automatic detection. */
 const KEY = 'komari-theme-stock.lang'
 
 /**
- * A browser language tag as one of ours: Chinese by script (zh-HK, zh-MO and zh-Hant read as
- * Traditional), any Portuguese as Brazilian, the rest by language.
+ * Normalizes a BCP 47 browser tag to a supported locale: Chinese tags map by script (`Hant` including
+ * `zh-HK`/`zh-MO` -> `zh-TW`, else `zh-CN`), Portuguese tags map to `pt-BR`, and others by base language.
  */
 export function toSupported(tag: string): string {
   try {
@@ -57,12 +56,10 @@ export const i18nReady = i18n
   .init({
     supportedLngs: CODES,
     load: 'currentOnly',
-    // Simplified Chinese is the source and English is complete; Traditional Chinese falls back to
-    // Simplified, everything else to English.
     fallbackLng: (code) => (code === 'zh-TW' ? ['zh-CN'] : code === 'zh-CN' || code === 'en' ? [] : ['en']),
     detection: { order: ['localStorage', 'navigator'], lookupLocalStorage: KEY, caches: [], convertDetectedLanguage: toSupported },
     interpolation: { escapeValue: false },
-    // An empty text is a real one (a unit some languages leave out), not a missing key.
+    // Allow intentional empty strings (such as `index.hotUnit` in languages without a counter word).
     returnEmptyString: true,
     react: { useSuspense: false },
   })
@@ -70,8 +67,6 @@ export const i18nReady = i18n
     () => undefined,
     () => undefined,
   )
-
-// ---- The choice in the settings
 
 const listeners = new Set<() => void>()
 
@@ -89,14 +84,14 @@ export function setLanguageChoice(choice: Lang | 'auto') {
     if (choice === 'auto') localStorage.removeItem(KEY)
     else localStorage.setItem(KEY, choice)
   } catch {
-    // storage blocked: the choice holds for this visit only
+    // Storage blocked: apply in memory for the current session.
   }
   listeners.forEach((f) => f())
-  // Without an argument, i18next detects again (now from the browser).
+  // Passing `undefined` re-triggers browser locale detection.
   void i18n.changeLanguage(choice === 'auto' ? undefined : choice)
 }
 
-/** 'auto' or the language picked in the settings. */
+/** Returns `'auto'` or the explicit locale selected in display settings. */
 export function useLanguageChoice() {
   return useSyncExternalStore((cb) => {
     listeners.add(cb)
@@ -104,7 +99,7 @@ export function useLanguageChoice() {
   }, readChoice)
 }
 
-/** The language in effect, for Intl formatters outside React. */
+/** Active resolved language code for `Intl` formatters outside React components. */
 export const currentLanguage = () => i18n.resolvedLanguage ?? i18n.language ?? 'en'
 
 export default i18n

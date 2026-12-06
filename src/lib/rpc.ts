@@ -1,10 +1,10 @@
 import { create } from 'zustand'
 
-// Minimal JSON-RPC 2.0 client for Komari's `/api/rpc2` endpoint (HTTP POST).
+// JSON-RPC 2.0 client for Komari's `POST /api/rpc2` endpoint and shared `fetchJson` helper.
 
 const ENDPOINT = `${import.meta.env.BASE_URL}api/rpc2`
 
-/** Per-request deadline covering both headers and body read. */
+/** Per-request deadline (ms) covering both response headers and body read. */
 const REQUEST_TIMEOUT_MS = 20_000
 const TIMEOUT_CODE = -32011
 
@@ -21,25 +21,25 @@ export class RpcError extends Error {
 const AUTH_DENIED_CODES = new Set([401, 403, -32040, -32041])
 const PERMANENT_CODES = new Set([...AUTH_DENIED_CODES, 404, -32044, -32050, -32601, -32602])
 
-/** Oldest Komari release with every RPC method, response field, and manifest feature this theme uses. */
+/** Earliest Komari release providing every JSON-RPC method, field, and manifest setting used by the theme. */
 export const MIN_KOMARI_VERSION = '1.4.3'
 
-/** True when Komari rejected the request for lack of a valid session or permission. */
+/** Returns true when Komari rejected the request due to missing authentication or permission. */
 export function isAuthDenied(error: unknown): boolean {
   return error instanceof RpcError && AUTH_DENIED_CODES.has(error.code)
 }
 
-/** True for errors a retry cannot fix (auth, permission, missing method/resource, bad params). */
+/** Returns true for non-transient errors that automatic retries cannot resolve. */
 export function isPermanent(error: unknown): boolean {
   return error instanceof RpcError && PERMANENT_CODES.has(error.code)
 }
 
-/** True when Komari answered with JSON-RPC -32601 (Method not found), usually an older server. */
+/** Returns true for JSON-RPC `-32601` (`Method not found`), indicating an older Komari backend. */
 export function isMethodNotFound(error: unknown): boolean {
   return error instanceof RpcError && error.code === -32601
 }
 
-/** Extracts the missing RPC method name from a -32601 RpcError (preferring the called method, else parsing Komari's message). */
+/** Extracts the unsupported RPC method name from a `-32601` `RpcError`. */
 export function missingMethodOf(error: unknown): string | null {
   if (!isMethodNotFound(error)) return null
   const err = error as RpcError
@@ -49,11 +49,11 @@ export function missingMethodOf(error: unknown): string | null {
 }
 
 export interface KomariCompatState {
-  /** True once any request failed with JSON-RPC -32601 (Method not found). */
+  /** Set once any RPC request fails with `-32601` (`Method not found`). */
   tooOld: boolean
-  /** Missing RPC method names seen so far, deduplicated in order of arrival. */
+  /** Deduplicated list of missing RPC method names in arrival order. */
   missingMethods: string[]
-  /** True after the viewer closes the notice for this page session. */
+  /** Set when the viewer dismisses the compatibility banner for the current page session. */
   dismissed: boolean
 }
 
@@ -63,7 +63,7 @@ export const useKomariCompat = create<KomariCompatState>(() => ({
   dismissed: false,
 }))
 
-/** Records a -32601 error for the site-wide version notice; ignores all other errors. */
+/** Records `-32601` errors into `useKomariCompat`; ignores all other errors. */
 export function recordRpcError(error: unknown) {
   if (!isMethodNotFound(error)) return
   const method = missingMethodOf(error)
@@ -87,9 +87,8 @@ export interface LoadErrorCopy {
 }
 
 /**
- * Formats a load error for the board and drawer error views. A -32601 reply means the server lacks
- * an RPC method this theme calls, so return a plain minimum-version notice and keep the raw server
- * text as secondary detail.
+ * Formats error copy for board and drawer error panels, translating `-32601` into a minimum
+ * Komari version message with the raw server error preserved as secondary detail.
  */
 export function describeLoadError(error: unknown, versionNotice: (version: string) => string): LoadErrorCopy {
   const raw = error instanceof Error ? error.message.trim() : ''
@@ -101,7 +100,7 @@ export function describeLoadError(error: unknown, versionNotice: (version: strin
 
 let nextId = 1
 
-/** Measured round-trip time of the latest request, shown in the status bar. */
+/** Round-trip duration (ms) of the most recent completed RPC request, displayed in the status bar. */
 export let lastLatency: number | null = null
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -121,9 +120,8 @@ function rpcErrorOf(v: unknown, method?: string): RpcError | null {
 }
 
 /**
- * Fetches JSON with a shared deadline covering both headers and body read.
- * Non-2xx replies throw `RpcError` with the HTTP status (preferring a JSON `message`),
- * and 2xx REST error envelopes (`status === 'error'`) also throw.
+ * Fetches JSON under a shared timeout covering both response headers and body read.
+ * Non-2xx HTTP responses and 2xx `{ status: 'error' }` REST envelopes throw `RpcError`.
  */
 export async function fetchJson(
   url: string,
@@ -160,7 +158,7 @@ export async function fetchJson(
       try {
         message = bodyMessage(await res.json(), message)
       } catch (err) {
-        // Keep HTTP <status> on HTML, empty, or unparsable error bodies, but let aborts/timeouts propagate.
+        // Rethrow aborts triggered while reading the error body so outer catch classifies timeouts and cancellations; ignore non-JSON parse errors.
         if (controller.signal.aborted) throw err
       }
       throw new RpcError(res.status, message)
@@ -204,7 +202,7 @@ function unwrap<T>(res: unknown, expectedId: number, method?: string): T {
   if (!isRecord(res)) throw new RpcError(-32603, 'invalid RPC response', method)
   const err = rpcErrorOf(res, method)
   if (err) throw err
-  // Require a matching 2.0 envelope so arbitrary 2xx JSON (e.g. proxy `{}`) cannot resolve as an empty result.
+  // Verify `jsonrpc: '2.0'` and matching `id` so stray 2xx JSON (such as `{}` from a proxy) never resolves silently.
   if (res.jsonrpc !== '2.0' || res.id !== expectedId) throw new RpcError(-32603, 'invalid RPC response', method)
   return res.result as T
 }
@@ -214,7 +212,7 @@ export async function rpc<T>(method: string, params: Record<string, unknown> = {
   return unwrap(await post({ jsonrpc: '2.0', method, params, id }, signal), id, method)
 }
 
-/** Sends several calls in one HTTP request; results keep the call order. */
+/** Sends multiple JSON-RPC calls in a single HTTP POST and returns results ordered by `calls`. */
 export async function rpcBatch<T extends unknown[]>(
   calls: { method: string; params?: Record<string, unknown> }[],
   signal?: AbortSignal,
