@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { finite, levelOf, sizeParts, unitTint } from '../lib/format'
 import type { MetricTrail } from '../lib/model'
 
-// flag-icons SVGs as plain asset URLs (not inlined), fetched only when shown.
+// Resolve `flag-icons` SVGs as external asset URLs so only visible country flags are fetched.
 const flagUrls = import.meta.glob('../../node_modules/flag-icons/flags/4x3/*.svg', {
   eager: true,
   query: '?url',
@@ -25,8 +25,8 @@ export function Flag({ code, title }: { code: string | null; title?: string }) {
 }
 
 /**
- * Flashes a value's background red/green when it moves by at least `threshold`.
- * The span is re-keyed per tick so the CSS animation restarts.
+ * Flashes its background in `--up-soft` or `--down-soft` whenever `value` changes by at least `threshold`.
+ * Re-keying restarts the CSS animation cleanly across back-to-back ticks.
  */
 export function Tick({ value, threshold = 0, children, className }: { value: number | null | undefined; threshold?: number; children: ReactNode; className?: string }) {
   const prev = useRef(value)
@@ -54,9 +54,8 @@ export function Meter({ value }: { value: number | null }) {
 }
 
 /**
- * Up/down pair: ↑1.62M/s ↓2.41M/s, units muted. `byUnit` colors each value by its size unit
- * (B/K/M/G/T/P) instead of by direction; `byMagnitude` also slides its lightness with the figure inside
- * its unit (for sums, which hold still; live rates would flicker).
+ * Renders paired upload/download figures (`↑1.62M/s ↓2.41M/s`).
+ * `byUnit` colors each value by byte unit (`B`/`K`/`M`/`G`/`T`/`P`); `byMagnitude` scales OKLCH lightness within the unit.
  */
 export function Pair({ up, down, rate = false, tickUp, tickDown, byUnit = false, byMagnitude = false }: { up: number | null | undefined; down: number | null | undefined; rate?: boolean; tickUp?: boolean; tickDown?: boolean; byUnit?: boolean; byMagnitude?: boolean }) {
   if (!finite(up) && !finite(down)) return <span className="pair dash">—</span>
@@ -98,17 +97,14 @@ const SPARK_W = 100
 const SPARK_H = 24
 
 /**
- * Intraday-style trail on a fixed 1h axis: fading area + line + dashed mean over the sampled span + last-value dot,
- * colored by Δ direction. Stretches to its box (size it with CSS); strokes and the dot keep their pixel size.
- * `minSpan` (pp) keeps steady metrics flat instead of amplifying noise; `stopped` draws a hollow end for offline nodes.
+ * 1-hour sparkline with shaded area, dashed mean reference, and endpoint dot (`stopped` renders a
+ * hollow dot for offline nodes; `minSpan` prevents amplifying flat-metric noise).
  */
 export function Sparkline({ trail, minSpan = 6, stopped = false, state = 'ready' }: { trail: MetricTrail; minSpan?: number; stopped?: boolean; state?: 'loading' | 'ready' | 'error' }) {
   const { t } = useTranslation()
   const gid = 'spk' + useId().replace(/[^a-zA-Z0-9_-]/g, '')
   const { points, avg, dir } = trail
   if (points.length < 2 || avg === null) {
-    // Keep the quiet dashed placeholder in the narrow table cell; only claim "no reports" when the
-    // request succeeded, not while loading or after a failure.
     if (state === 'loading') return <span className="spark spark-empty" aria-hidden="true" />
     return <Tip content={t(state === 'error' ? 'chart.loadFailed' : 'spark.empty')}><span className="spark spark-empty" /></Tip>
   }
@@ -143,10 +139,7 @@ export function Sparkline({ trail, minSpan = 6, stopped = false, state = 'ready'
   )
 }
 
-/**
- * Single-choice segmented control (Radix radio group: arrow keys move and select); the active
- * pill slides between options.
- */
+/** Single-select segmented control backed by Radix `RadioGroup` with a shared-layout sliding pill. */
 export function Segmented<T extends string>({ value, options, onChange, label, labelledBy, format, className }: { value: T; options: readonly T[]; onChange: (v: T) => void; label?: string; labelledBy?: string; format?: (v: T) => ReactNode; className?: string }) {
   const pill = useId()
   return (
@@ -163,30 +156,17 @@ export function Segmented<T extends string>({ value, options, onChange, label, l
 
 type TipProps = { content: ReactNode; side?: 'top' | 'bottom' | 'left' | 'right'; delay?: number }
 
-/**
- * What a trigger needs to know of its hint: whether it has anything to say, its text if text, and
- * whether it is open, to turn it over on a tap.
- */
 const TipInfo = createContext<{ has: boolean; text: string | null; open: boolean; setOpen: (open: boolean) => void }>({ has: false, text: null, open: false, setOpen: () => {} })
 
 /**
- * A hint shown while the pointer rests on its trigger or the keyboard focuses it (Radix tooltip),
- * in the theme's look; it stands in for the browser's `title`. With no `content` the trigger does
- * not ask to open at all (an empty hint must not count as one shown, which would cut the next
- * one's delay), but it keeps its place in the tree, so a hint that comes and goes never remounts it.
- * Needs the `Tooltip.Provider` at the root (main.tsx), which sets the shared delays.
- *
- * The trigger is one of `children`, wrapped in a `TipTrigger`. A trigger that is already a Radix
- * part with its own `data-state` (a radio item, a tab, a popover's trigger) goes outside it with
- * `asChild`, so its state is the one on the element: `<RadioGroup.Item asChild><TipTrigger>`.
- * Otherwise use `Tip`, which wraps its one child. Some browsers send a disabled button no pointer
- * events, so its hint would not show there: where the hint matters, use `aria-disabled` instead.
- * Touch has no hover: a hint that is the only place to learn something takes `tap` on its trigger.
+ * Controlled Radix `Tooltip` wrapper (`Tooltip.Provider` is mounted in `main.tsx`).
+ * Keeps the tree structure stable when `content` is empty without opening or triggering skip-delay timers.
+ * When composing around a Radix trigger that manages its own `data-state` (such as `RadioGroup.Item` or
+ * `Popover.Trigger`), place that trigger outside `<TipTrigger>` with `asChild`; otherwise use `<Tip>`.
  */
 export function TipRoot({ content, side = 'top', delay, children }: TipProps & { children: ReactNode }) {
   const [open, setOpen] = useState(false)
   const has = !!content
-  // A hint emptied while open is closed for good, so it cannot come back unasked with new content.
   if (!has && open) setOpen(false)
   return (
     <Tooltip.Root open={open && has} onOpenChange={setOpen} delayDuration={delay}>
@@ -200,35 +180,25 @@ export function TipRoot({ content, side = 'top', delay, children }: TipProps & {
   )
 }
 
-/**
- * Passes everything on to its child, but the tooltip's description when `drop` (see TipTrigger).
- * Always in the tree, so the label and the hint coming to differ or agree never remounts the child.
- */
+/** Strips redundant `aria-describedby` when tooltip text duplicates the trigger's `aria-label`. */
 function Undescribed({ drop, ...props }: ComponentProps<typeof Slot> & { drop: boolean }) {
   if (drop) delete props['aria-describedby']
   return <Slot {...props} />
 }
 
 /**
- * The element a hint belongs to (Radix tooltip trigger). Focus opens the hint only when it came
- * from the keyboard: focus handed back by a closing popover or dialog, after a click, does not. A
- * hint inside another's trigger keeps the mouse to itself, so only the innermost one opens. A hint
- * that only repeats the element's label is not linked to it as its description, so a screen
- * reader does not read the same words twice. With `tap`, a touch or pen tap opens and closes the
- * hint (Radix tooltips ignore touch and close on any press); a tap elsewhere or a scroll closes it.
+ * Tooltip trigger handling keyboard-only focus (`:focus-visible`), nested tooltip event isolation,
+ * deduplicated `aria-describedby`, and optional touch/pen tap-to-toggle (`tap`).
  */
 export function TipTrigger({ tap = false, onFocus, onPointerMove, onPointerDown, onClick, asChild, children, ...props }: ComponentProps<typeof Tooltip.Trigger> & { tap?: boolean }) {
   const { has, text, open, setOpen } = useContext(TipInfo)
-  // Whether the hint was open when a touch or pen pressed (the press closes it); null for a mouse.
   const tapFrom = useRef<boolean | null>(null)
-  // The trigger as an element of its own, so the description can be taken off on its way to it.
   const target = asChild && isValidElement<{ 'aria-label'?: string }>(children) ? children : <button type="button">{children}</button>
   const repeats = text !== null && (props['aria-label'] ?? target.props['aria-label']) === text
   return (
     <Tooltip.Trigger
       {...props}
       asChild
-      // A prevented event skips the tooltip's own handler.
       onPointerMove={(e) => {
         onPointerMove?.(e)
         if (!has) e.preventDefault()
@@ -256,7 +226,7 @@ export function TipTrigger({ tap = false, onFocus, onPointerMove, onPointerDown,
   )
 }
 
-/** `TipRoot` around one element that is its own trigger: `<Tip content={hint}><span>…</span></Tip>`. */
+/** Shorthand wrapping a single child element as its own tooltip trigger. */
 export function Tip({ children, tap, ...props }: TipProps & { children: ReactElement; tap?: boolean }) {
   return (
     <TipRoot {...props}>

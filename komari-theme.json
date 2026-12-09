@@ -2,11 +2,11 @@
   "name": "Komari Theme Stock",
   "short": "komari-theme-stock",
   "description": {
-    "zh-CN": "股票行情软件风格的 Komari 主题：报价表式节点列表与 K 线式资源趋势",
-    "zh-TW": "股票行情軟體風格的 Komari 主題：報價表式節點列表與 K 線式資源趨勢",
-    "en": "A stock-terminal style theme for Komari: quote-board node list and candlestick resource charts",
-    "ja": "株式ターミナル風の Komari テーマ：気配板風のノード一覧とローソク足のリソース推移",
-    "id": "Tema Komari bergaya terminal saham: daftar node ala papan kuotasi dan grafik sumber daya candlestick"
+    "zh-CN": "行情终端风格的 Komari 监控主题：报价表式节点总览、多图联动 K 线/折线趋势与 30 天在线率回溯",
+    "zh-TW": "行情終端風格的 Komari 監控主題：報價表式節點總覽、多圖聯動 K 線/折線趨勢與 30 天在線率回溯",
+    "en": "Stock-terminal monitoring theme for Komari: quote-board fleet overview, synchronized OHLC/line charts, and 30-day availability",
+    "ja": "株式ターミナル風の Komari 監視テーマ：気配板風のノード一覧、連動ローソク足/折れ線チャート、30日稼働率",
+    "id": "Tema pemantauan Komari bergaya terminal saham: papan kuotasi node, grafik candlestick/garis tersinkronisasi, dan ketersediaan 30 hari"
   },
   "version": "0.5.0",
   "author": "MonkeyRay",
@@ -17,7 +17,7 @@
     "name": {
       "zh-CN": "Komari Theme Stock 设置",
       "zh-TW": "Komari Theme Stock 設定",
-      "en": "Komari Theme Stock Settings",
+      "en": "Komari Theme Stock settings",
       "ja": "Komari Theme Stock 設定",
       "id": "Pengaturan Komari Theme Stock"
     },
@@ -35,11 +35,11 @@
           "id": "Pengelompokan node"
         },
         "help": {
-          "zh-CN": "选择首页分组方式。「后台分组」使用节点设置中的「分组」字段。",
-          "zh-TW": "選擇首頁的節點分組方式。「后台分组」使用節點設定中的「分組」欄位。",
-          "en": "Choose how nodes are grouped on the home page: “大洲” by continent, “后台分组” by each node’s Group field, “不分组” not at all.",
-          "ja": "ホームのノードのグループ化方法を選びます。「大洲」は大陸別、「后台分组」は各ノードの「グループ」欄、「不分组」はグループ化しません。",
-          "id": "Pilih cara mengelompokkan node di beranda: “大洲” per benua, “后台分组” menurut kolom Grup tiap node, “不分组” tanpa grup."
+          "zh-CN": "首页节点分组方式：「大洲」按国家所属大洲分组，「后台分组」读取节点「分组」字段（空值归入「未分组」），「不分组」平铺显示。",
+          "zh-TW": "首頁節點分組方式：「大洲」按國家所屬大洲分組，「后台分组」讀取節點「分組」欄位（空值歸入「未分組」），「不分组」平鋪顯示。",
+          "en": "Home-page grouping: \"大洲\" groups by continent, \"后台分组\" uses each node's Group field (empty values fall under Ungrouped), and \"不分组\" renders a flat list.",
+          "ja": "ホームのグループ化：「大洲」は大陸別、「后台分组」は各ノードのグループ欄（未設定は「未分類」）、「不分组」は一覧表示です。",
+          "id": "Pengelompokan di beranda: \"大洲\" per benua, \"后台分组\" menurut kolom Grup tiap node (kosong masuk Tanpa grup), dan \"不分组\" daftar datar."
         }
       },
       {
@@ -54,11 +54,11 @@
           "id": "Merah naik secara default"
         },
         "help": {
-          "zh-CN": "开启时默认使用红升绿降（东亚习惯），关闭时默认使用绿升红降（欧美习惯）。高负载告警始终为红色，访客可在页面设置中覆盖。",
-          "zh-TW": "開啟時預設使用紅升綠降（東亞習慣），關閉時預設使用綠升紅降（歐美習慣）。高負載警示一律為紅色，訪客可在頁面設定中覆寫。",
-          "en": "When on, red means rising and green means falling (East Asian style); when off, green means rising and red means falling (Western style). High-load alerts are always red. Visitors can override this in display settings.",
-          "ja": "オンでは赤が上昇・緑が下降（東アジア式）、オフでは緑が上昇・赤が下降（欧米式）が既定になります。高負荷アラートは常に赤です。閲覧者は表示設定で変更できます。",
-          "id": "Saat aktif, merah berarti naik dan hijau berarti turun (gaya Asia Timur); saat nonaktif, hijau berarti naik dan merah berarti turun (gaya Barat). Peringatan beban tinggi selalu merah. Pengunjung dapat mengubahnya di pengaturan tampilan."
+          "zh-CN": "开启为红升绿降（东亚习惯），关闭为绿升红降（欧美习惯）；高负载告警固定红色。访客可本地覆盖。",
+          "zh-TW": "開啟為紅升綠降（東亞習慣），關閉為綠升紅降（歐美習慣）；高負載警示固定紅色。訪客可本機覆寫。",
+          "en": "On uses East Asian colors (red rises, green falls); off uses Western colors (green rises, red falls). High-load alerts stay red. Visitors can override this locally.",
+          "ja": "オンは赤が上昇・緑が下降（東アジア式）、オフは緑が上昇・赤が下降（欧米式）。高負荷アラートは常に赤です。閲覧者が個別変更可能。",
+          "id": "Aktif memakai gaya Asia Timur (merah naik, hijau turun); nonaktif memakai gaya Barat (hijau naik, merah turun). Peringatan beban tinggi tetap merah. Dapat diubah pengunjung."
         }
       },
       {
@@ -74,11 +74,11 @@
           "id": "Jenis grafik default"
         },
         "help": {
-          "zh-CN": "选择节点详情页的默认图表形式：「candle」为蜡烛图，「line」为折线图。访客可在页面设置或详情页中切换。",
-          "zh-TW": "選擇節點詳情頁的預設圖表形式：「candle」為蠟燭圖，「line」為折線圖。訪客可在頁面設定或詳情頁中切換。",
-          "en": "Choose the default chart style on the node details view: “candle” for candlestick charts, “line” for line charts. Visitors can switch this in display settings or on the details view.",
-          "ja": "ノード詳細の既定のチャート形式を選びます。「candle」はローソク足、「line」は折れ線です。閲覧者は表示設定や詳細画面で切り替えられます。",
-          "id": "Pilih jenis grafik default pada detail node: “candle” untuk grafik candle, “line” untuk grafik garis. Pengunjung dapat menggantinya di pengaturan tampilan atau halaman detail."
+          "zh-CN": "节点详情默认图表样式：「candle」为 OHLC 蜡烛图，「line」为带渐变填充的均值折线图。访客可在设置或详情页本地覆盖。",
+          "zh-TW": "節點詳情預設圖表樣式：「candle」為 OHLC 蠟燭圖，「line」為帶漸層填充的均值折線圖。訪客可在設定或詳情頁本機覆寫。",
+          "en": "Default node detail chart style: \"candle\" renders OHLC candlesticks; \"line\" renders shaded bucket-average lines. Visitors can override this locally.",
+          "ja": "ノード詳細の既定チャート形式：「candle」は OHLC ローソク足、「line」は時間帯平均の面付き折れ線です。閲覧者が個別変更可能。",
+          "id": "Gaya grafik detail default: \"candle\" menampilkan candlestick OHLC; \"line\" menampilkan garis rata-rata berarsir. Dapat diubah pengunjung."
         }
       },
       {
@@ -94,11 +94,11 @@
           "id": "Rentang waktu default"
         },
         "help": {
-          "zh-CN": "选择节点详情图表的默认时间范围（1h / 6h / 24h / 3d / 7d）。若超出站点的数据保留期，会自动回退到可用的最长范围；访客可在页面设置中覆盖。",
-          "zh-TW": "選擇節點詳情圖表的預設時間範圍（1h / 6h / 24h / 3d / 7d）。若超出站點的資料保留期，會自動回退到可用的最長範圍；訪客可在頁面設定中覆寫。",
-          "en": "Choose the default time range for node detail charts (1h, 6h, 24h, 3d, 7d). If longer than the site’s data retention, the longest available range is used. Visitors can override this in display settings.",
-          "ja": "ノード詳細チャートの既定の時間範囲（1h / 6h / 24h / 3d / 7d）を選びます。サイトのデータ保持期間を超える場合は利用可能な最長範囲になります。閲覧者は表示設定で変更できます。",
-          "id": "Pilih rentang waktu default untuk grafik detail node (1h, 6h, 24h, 3d, 7d). Jika melebihi masa simpan data situs, rentang terpanjang yang tersedia akan dipakai. Pengunjung dapat mengubahnya di pengaturan tampilan."
+          "zh-CN": "节点详情图表默认时间范围（1h / 6h / 24h / 3d / 7d），超出数据保留期时自动回退至最长可用范围。访客可本地覆盖。",
+          "zh-TW": "節點詳情圖表預設時間範圍（1h / 6h / 24h / 3d / 7d），超出資料保留期時自動回退至最長可用範圍。訪客可本機覆寫。",
+          "en": "Default time window for node detail charts (1h, 6h, 24h, 3d, 7d); clamps to the longest retained range when shorter. Visitors can override this locally.",
+          "ja": "ノード詳細チャートの既定時間範囲（1h / 6h / 24h / 3d / 7d）。保持期間を超える場合は利用可能な最長範囲になります。閲覧者が個別変更可能。",
+          "id": "Rentang waktu default grafik detail node (1h, 6h, 24h, 3d, 7d); disesuaikan ke rentang terpanjang yang tersimpan. Dapat diubah pengunjung."
         }
       },
       {
@@ -114,11 +114,11 @@
           "id": "Interval refresh live default"
         },
         "help": {
-          "zh-CN": "选择实时状态轮询的默认间隔（1s / 2s / 5s / 10s / 30s）。访客可在页面设置中覆盖。",
-          "zh-TW": "選擇即時狀態輪詢的預設間隔（1s / 2s / 5s / 10s / 30s）。訪客可在頁面設定中覆寫。",
-          "en": "Choose how often live node status refreshes by default (1s, 2s, 5s, 10s, 30s). Visitors can override this in display settings.",
-          "ja": "リアルタイム状態の既定の更新間隔（1s / 2s / 5s / 10s / 30s）を選びます。閲覧者は表示設定で変更できます。",
-          "id": "Pilih seberapa sering status node live diperbarui secara default (1s, 2s, 5s, 10s, 30s). Pengunjung dapat mengubahnya di pengaturan tampilan."
+          "zh-CN": "实时节点状态轮询默认间隔（1s / 2s / 5s / 10s / 30s）。访客可本地覆盖。",
+          "zh-TW": "即時節點狀態輪詢預設間隔（1s / 2s / 5s / 10s / 30s）。訪客可本機覆寫。",
+          "en": "Default polling interval for live node status (1s, 2s, 5s, 10s, 30s). Visitors can override this locally.",
+          "ja": "リアルタイム状態ポーリングの既定間隔（1s / 2s / 5s / 10s / 30s）。閲覧者が個別変更可能。",
+          "id": "Interval polling default status node live (1s, 2s, 5s, 10s, 30s). Dapat diubah pengunjung."
         }
       }
     ]

@@ -14,7 +14,7 @@
   border-radius: var(--radius);
 }
 
-/* Site-wide compatibility warning shown when Komari answers with -32601 (Method not found). */
+/* Non-blocking compatibility banner shown when Komari returns JSON-RPC `-32601` (Method not found). */
 .compat-notice {
   display: flex;
   align-items: flex-start;
@@ -133,7 +133,7 @@
   border: 1px solid var(--line-strong);
   border-radius: 10px;
 }
-/* An active filter or sort on the board; clicking it removes it. */
+/* Removable active board filter or sort chip. */
 .chip {
   display: inline-flex;
   align-items: center;
@@ -154,7 +154,7 @@
 .chip svg {
   opacity: 0.75;
 }
-/* A toggle that is not narrowing anything yet. */
+/* Neutral toggle chip when no filter is active (such as showing hidden nodes). */
 .chip-quiet {
   padding-right: 9px;
   color: var(--text-2);
@@ -205,7 +205,7 @@
   color: var(--text-3);
   white-space: nowrap;
 }
-/* The mark draws its own amber tile (see Logomark); public/favicon.svg is the same drawing. */
+/* Brand mark matching `public/favicon.svg` (`Logomark` in `Chrome.tsx`). */
 .logomark {
   display: inline-flex;
   flex: none;
@@ -217,11 +217,11 @@
   width: 100%;
   height: 100%;
 }
-/* Set here, not as a fill="var()" attribute, which not every browser resolves. */
+/* Styled via CSS rather than an SVG `fill="var(...)"` attribute for cross-browser compatibility. */
 .logomark-k {
   fill: var(--bg-app);
 }
-/* Pure white on the darker light-theme amber, as in public/favicon.svg. */
+/* Use white glyph on the darkened light-theme amber tile to match `public/favicon.svg`. */
 :root[data-theme='light'] .logomark-k {
   fill: #fff;
 }
@@ -258,7 +258,7 @@
   border-radius: 50%;
   background: var(--online);
 }
-/* Only the top-bar badge pulses; the status-bar light stays steady so two dots do not beat at once. */
+/* Pulse only the top-bar live badge; keep the footer status dot steady to avoid dual competing pulses. */
 .market.is-live i::after {
   content: '';
   position: absolute;
@@ -283,7 +283,7 @@ button.sb-conn {
   font: inherit;
   cursor: pointer;
 }
-/* Retrying: aria-disabled rather than disabled, so the hint still says so (see Tip). */
+/* Use `aria-disabled` while retrying so keyboard focus and tooltip triggers remain active (`Tip`). */
 button.market[aria-disabled='true'],
 button.sb-conn[aria-disabled='true'] {
   cursor: progress;
@@ -363,7 +363,7 @@ button.sb-conn:hover .sb-conn-text {
 .admin-link.is-in svg {
   color: var(--online);
 }
-/* Until /api/me answers, keep the slot without flashing 登录 to a logged-in admin. */
+/* Reserve layout space while `public:getMe` is pending to avoid flashing the login label to signed-in admins. */
 .admin-link.is-pending {
   visibility: hidden;
 }
@@ -425,7 +425,7 @@ button.sb-conn:hover .sb-conn-text {
 .index-strip {
   display: grid;
   grid-template-columns: minmax(220px, 1.4fr) repeat(4, minmax(130px, 1fr)) minmax(180px, 1.2fr);
-  /* Same content width as .page (1680px minus its 24px side padding), clearing asymmetric side insets. */
+  /* Match `.page` inner width (1680px minus 24px side padding) while respecting asymmetric safe-area insets. */
   max-width: calc(1680px - 48px);
   margin: 12px max(calc(24px + env(safe-area-inset-right, 0px)), calc(50% - (1680px - 48px) / 2)) 0 max(calc(24px + env(safe-area-inset-left, 0px)), calc(50% - (1680px - 48px) / 2));
   background: var(--bg-panel);
@@ -446,11 +446,11 @@ button.sb-conn:hover .sb-conn-text {
 .ix:first-child {
   border-left: 0;
 }
-/* The strip clips its overflow, so a focused cell (high load, a partial month) draws its ring inside. */
+/* Inset focus ring so `.index-strip` (`overflow: hidden`) does not clip it. */
 .ix:focus-visible {
   outline-offset: -2px;
 }
-/* Index cells that filter the board (high load) and the offline count. */
+/* Interactive overview cells (`High load` card and clickable `Offline` count). */
 button.ix {
   align-items: stretch;
   text-align: left;
@@ -473,14 +473,13 @@ button.ix[aria-disabled='true'],
 .ix-pick:disabled {
   cursor: default;
 }
-/* Pressed: the same accent as the board's filter chips, a ring rather than a line, so it does not
-   crowd the red bar under the offline count. */
+/* Active filter state: use an inset ring rather than a bottom border so it clears the breadth bar below. */
 button.ix.is-on,
 .ix-pick.is-on {
   background: var(--accent-soft);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
 }
-/* Dotted underline hints that the count is clickable (NumberFlow ignores text-decoration). */
+/* Simulated dotted underline via background-image (`NumberFlow` shadow DOM does not inherit `text-decoration`). */
 .ix-pick:not(:disabled, .is-on) {
   background-image: linear-gradient(to right, color-mix(in srgb, currentColor 60%, transparent) 50%, transparent 0);
   background-position: 0 100%;
@@ -489,7 +488,7 @@ button.ix.is-on,
   background-origin: content-box;
   background-clip: content-box;
 }
-/* A finger-sized hit area without a bigger box. */
+/* Expand touch target without increasing visual box dimensions. */
 .ix-pick {
   position: relative;
 }
@@ -504,7 +503,7 @@ button.ix.is-on,
   color: var(--text-3);
   white-space: nowrap;
 }
-/* A label with a date after it (a partial month): the label gives way first, so the date shows. */
+/* Truncate the metric label before the `since` date badge when monthly traffic is partial. */
 .ix-label.has-since {
   display: flex;
   align-items: baseline;
@@ -540,8 +539,7 @@ button.ix.is-on,
 .ix-small {
   font-size: 15px;
 }
-/* Sizes take their unit's color (base.css), the unit a shade softer, as on the board; number and
-   unit keep the value's gap. */
+/* Inherit byte-unit hue from `base.css` with softened unit suffix. */
 .ix-fig {
   display: inline-flex;
   align-items: baseline;
@@ -551,13 +549,12 @@ button.ix.is-on,
   color: inherit;
   opacity: 0.82;
 }
-/* Arrows stay neutral, as on the board: the hue is the unit's. */
+/* Keep direction arrows neutral on desktop so hue strictly encodes byte magnitude. */
 .ix-rate .ix-dir,
 .ix-traffic .ix-arrow {
   color: var(--text-3);
 }
-/* This month's traffic only partly counted (older data past retention): its label says from
-   when, its hint why. */
+/* Indicate tooltip availability when monthly traffic is truncated by retention. */
 .ix-traffic.is-partial {
   cursor: help;
 }
@@ -580,9 +577,8 @@ button.ix.is-on,
 .net-down {
   color: var(--net-down);
 }
-/* Phones only: short labels. This month's traffic uses its short label at every width and marks
-   its values with arrows in place of the label's ↑ / ↓, like the rates beside it; the full label
-   stays for screen readers. */
+/* Compact labels for narrow viewports; monthly traffic always displays `.ix-short` visually
+   (pairing inline arrows with figures) while keeping `.ix-long` accessible to screen readers. */
 .ix-short {
   display: none;
 }
@@ -628,7 +624,7 @@ button.ix.is-on,
   background: var(--accent-soft);
   border-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong));
 }
-/* Shown while any preference differs from the defaults. */
+/* Indicator dot shown when visitor preferences override site defaults. */
 .settings-dot {
   width: 5px;
   height: 5px;
@@ -798,7 +794,7 @@ button.ix.is-on,
   transform: translateX(16px);
 }
 
-/* The language list: a native select, which behaves the same for mouse, keys and screen readers. */
+/* Native `<select>` language picker for consistent pointer, keyboard, and screen-reader behavior. */
 .pref-select {
   position: relative;
   display: flex;
@@ -828,7 +824,7 @@ button.ix.is-on,
   pointer-events: none;
 }
 
-/* Segmented control stretched to the panel width, options of equal width. */
+/* Equal-width full-row segmented control inside settings panels. */
 .seg.seg-fill {
   display: grid;
   grid-auto-flow: column;
@@ -882,7 +878,7 @@ button.ix.is-on,
   display: flex;
   gap: 6px;
 }
-/* The previews show the literal colors, independent of the current convention. */
+/* Preview swatches use literal `--red` and `--green` tokens regardless of active convention. */
 .conv-sample b {
   padding: 1px 4px;
   font-size: 11px;
@@ -1000,7 +996,7 @@ button.ix.is-on,
   .topbar-tools {
     gap: 8px;
   }
-  /* Icon-only button: the dot moves to its corner. */
+  /* Reposition override indicator dot onto the corner of the icon-only button. */
   .settings-dot {
     position: absolute;
     top: 8px;
@@ -1077,7 +1073,7 @@ button.ix.is-on,
   color: var(--alert);
 }
 .sb-news-open {
-  /* A block, so its baseline stays the text's when the item cuts it short with an ellipsis. */
+  /* Block display preserves baseline alignment when long alert text truncates with an ellipsis. */
   display: block;
   max-width: 100%;
   text-align: left;
@@ -1160,7 +1156,7 @@ button.ix.is-on,
     justify-content: center;
     border: 0;
   }
-  /* Only the dot shows on phones; the retry button still needs a finger-sized target. */
+  /* Keep a 36px touch target on the retry button even when only the status dot is visible. */
   button.market {
     width: 36px;
     height: 36px;
@@ -1173,14 +1169,13 @@ button.ix.is-on,
     width: 24px;
     height: 24px;
   }
-  /* Text .tool-btn keeps desktop's auto width and frame, at a finger-sized height. */
+  /* Preserve auto width and border for labeled `.tool-btn` controls at touch-friendly height. */
   .tool-btn {
     height: auto;
     min-height: 36px;
     padding-block: 6px;
   }
-  /* Top bar icons alone, as in an app bar: a finger-sized target, a ground only when pressed or
-     open. :where() keeps specificity below .settings-btn[data-state='open']. */
+  /* Frameless 36px icon buttons in the mobile top bar; `:where()` keeps specificity below `[data-state='open']`. */
   :where(.topbar-tools) .tool-btn {
     width: 36px;
     height: 36px;
@@ -1193,8 +1188,7 @@ button.ix.is-on,
     border-color: transparent;
     background: var(--bg-hover);
   }
-  /* The index runs edge to edge under the top bar: the nodes, high load and memory, then the
-     network. No boxes: a hairline between the two rows. */
+  /* Full-bleed two-row mobile overview strip separated by a horizontal hairline. */
   .index-strip {
     grid-template-columns: repeat(7, minmax(0, 1fr));
     max-width: none;
@@ -1211,7 +1205,7 @@ button.ix.is-on,
     gap: 2px;
     border-left: 0;
   }
-  /* Two columns of two and one of three, the same in both rows, so they line up. */
+  /* Align both rows on a 2 + 2 + 3 seven-column grid. */
   .ix {
     grid-column: span 2;
   }
@@ -1219,7 +1213,7 @@ button.ix.is-on,
   .ix:nth-child(6) {
     grid-column: span 3;
   }
-  /* The node bar sits in the cell's foot, adding no height to the row. */
+  /* Pin breadth bar to the bottom of the cell so it adds no extra row height. */
   .ix-breadth .breadth {
     position: absolute;
     right: 10px;
@@ -1227,7 +1221,7 @@ button.ix.is-on,
     left: 10px;
     margin: 0;
   }
-  /* Network figures in the text color, not their unit's; the arrows carry the direction's color. */
+  /* On phones, render network figures in neutral text color and colorize the up/down arrows instead. */
   .ix .ix-value .ix-fig {
     color: var(--text-1);
   }
@@ -1291,7 +1285,7 @@ button.ix.is-on,
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  /* Phones: dot + time on the left; the footer credit sits at the end of the page instead. */
+  /* Compact mobile status bar: show connection dot + timestamp on the left and move attribution to `.page-credit`. */
   .sb-status {
     gap: 8px;
   }
@@ -1322,7 +1316,7 @@ button.ix.is-on,
 
 /* ---------- hints ---------- */
 
-/* A hint (see Tip): over everything, the drawer and popovers included. */
+/* Floating tooltip (`Tip`), stacked above drawers (`z-index: 41`) and portaled drawer menus (`z-index: 45`). */
 .tip {
   z-index: 70;
   max-width: min(300px, calc(100vw - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));

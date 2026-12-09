@@ -32,7 +32,7 @@ export function Panel({ title, extra, children, className }: { title: ReactNode;
   )
 }
 
-/** In a two-column list (`.facts-2`) a fact is a cell, label over value; `wide` takes a whole row. */
+/** Definition-list cell inside `.facts-2`; `wide` spans both columns. */
 function Fact({ k, children, className, wide }: { k: ReactNode; children: ReactNode; className?: string; wide?: boolean }) {
   return (
     <div className={clsx('fact', wide && 'fact-wide', className)}>
@@ -42,8 +42,7 @@ function Fact({ k, children, className, wide }: { k: ReactNode; children: ReactN
   )
 }
 
-/** Where the node is and how it is filed: region, group and tags on one line, the public note under
- * them, and the map below at the card's full width, so neither crowds the other. */
+/** Displays node region, group, tags, public remark, and the lazy-loaded dotted world map. */
 export function LocationPanel({ r }: { r: Row }) {
   const { t } = useTranslation()
   const n = r.node
@@ -98,8 +97,7 @@ function trafficUsed(type: string, up: number, down: number) {
   }
 }
 
-/** A traffic sum; one that only covers part of its period says from when it counts beside its label,
- * and why in its hint (hover, focus or a tap). */
+/** Displays a period traffic sum, annotating partial retention coverage on hover, focus, or tap. */
 function TrafficFact({ k, v }: { k: string; v: TrafficSum | undefined }) {
   const { t } = useTranslation()
   const partial = v?.since != null
@@ -132,7 +130,6 @@ export function NetworkPanel({ r, volume, month, total: allTime }: { r: Row; vol
   const used = month && limit > 0 ? trafficUsed(r.node.traffic_limit_type, month.up, month.down) : null
   const usedPct = used !== null ? Math.min(100, (used / limit) * 100) : null
   const total = st ? st.net_out + st.net_in : null
-  // Share of upload in the current throughput, like the bid/ask ratio bar of a quote panel.
   const upShare = total ? (st!.net_out / total) * 100 : null
   return (
     <Panel
@@ -202,11 +199,10 @@ export function NetworkPanel({ r, volume, month, total: allTime }: { r: Row; vol
 
 const CYCLES: Record<number, 'month' | 'quarter' | 'half' | 'year' | 'twoYears' | 'threeYears'> = { 30: 'month', 31: 'month', 90: 'quarter', 92: 'quarter', 180: 'half', 182: 'half', 365: 'year', 366: 'year', 730: 'twoYears', 1095: 'threeYears' }
 
-// Addresses start masked so a screenshot of the page is safe to share; the choice holds while
-// paging between nodes and resets on reload.
+// Mask IP addresses by default for safe screen-sharing; toggle state persists across node paging until reload.
 const useReveal = create<{ shown: boolean }>(() => ({ shown: false }))
 
-/** Keeps the network part: 203.0.•.• and 2001:db8:…. */
+/** Masks host segments while preserving network prefixes (`203.0.•.•` and `2001:db8:…`). */
 function maskAddress(ip: string) {
   if (ip.includes(':')) return `${ip.split(':').slice(0, 2).join(':')}:…`
   const p = ip.split('.')
@@ -241,20 +237,16 @@ function Address({ ip, label, shown }: { ip: string; label: string; shown: boole
 }
 
 type InfoTab = 'system' | 'billing' | 'machine'
-// The picked tab holds while paging between nodes (where the node has it) and resets on reload.
 const useInfoTab = create<{ tab: InfoTab }>(() => ({ tab: 'system' }))
 
-/** How long Komari waits before an offline notice: whole minutes, else seconds. */
 function graceText(seconds: number, t: TFunction) {
   return seconds >= 60 && seconds % 60 === 0 ? t('format.minutes', { count: seconds / 60 }) : `${seconds}s`
 }
 
 /**
- * The node's facts in one panel: its system, and for a logged-in viewer two more tabs, billing and
- * the machine (the agent's addresses and version from Komari's admin list, `ops`, and its offline
- * notice, `notice`). A visitor gets the system facts under a plain title. Every tab is laid in the
- * same cell, so the panel keeps the height of the tallest and nothing below it moves on a switch.
- * `leadDays`: how close to expiry counts as due soon (Komari's expiry notice setting).
+ * Node metadata panel: renders **System** facts for guests, and adds **Billing** and **Machine**
+ * (`IPv4`/`IPv6`, agent version, offline notification rule) tabs for signed-in administrators.
+ * On desktop, all tabs stack in a shared CSS grid cell so switching tabs preserves panel height.
  */
 export function InfoPanel({ r, admin, now, leadDays, ops, notice }: { r: Row; admin: boolean; now: number; leadDays: number; ops?: ClientOps; notice?: OfflineNotice }) {
   const { t, i18n } = useTranslation()
@@ -266,7 +258,7 @@ export function InfoPanel({ r, admin, now, leadDays, ops, notice }: { r: Row; ad
   const expiry = parseTime(n.expired_at)
   const left = daysLeft(n, now)
   const amount = finite(n.price) && n.price > 0 ? `${n.currency ? n.currency + ' ' : ''}${n.price.toLocaleString(i18n.language, { minimumFractionDigits: 2, maximumFractionDigits: 4 })}` : n.price === -1 ? t('panel.free') : '—'
-  // Komari defaults billing_cycle to 30 on every node, so only an explicit price (or -1 for free) or expiry opens the tab.
+  // Komari defaults `billing_cycle` to `30`, so show the Billing tab only when price (`> 0` or `-1` free) or expiry is set.
   const billing = admin && (amount !== '—' || expiry !== null)
   const machine = admin && (!!ops || !!notice)
   const swapTotal = st?.swap_total || n.swap_total || 0
@@ -274,7 +266,6 @@ export function InfoPanel({ r, admin, now, leadDays, ops, notice }: { r: Row; ad
   const tabbed = billing || machine
 
   const system = (
-    /* Cells pair up; a long value without a partner (GPU, an OS without a kernel version) takes the row. */
     <dl className="facts facts-2">
       <Fact k={t('panel.cpu')}>
         <Tip content={n.cpu_name}>
@@ -342,9 +333,8 @@ export function InfoPanel({ r, admin, now, leadDays, ops, notice }: { r: Row; ad
     )
 
   const lock = <Lock size={10} strokeWidth={2.2} aria-hidden="true" />
-  // Radix focuses a tab from script on mousedown, and Chrome shows a focus ring for that (after the
-  // drawer opened from a link, say). A click switches the tab here instead, without the script
-  // focus; the keyboard (Tab, then the arrow keys) still goes through Radix, ring and all.
+  // Prevent Radix's programmatic `mousedown` focus so pointer clicks do not display `:focus-visible` rings;
+  // keyboard `Tab` and arrow navigation still pass through Radix normally.
   const click = (value: InfoTab) => ({
     onMouseDown: (e: React.MouseEvent) => e.button === 0 && !e.ctrlKey && e.preventDefault(),
     onClick: () => useInfoTab.setState({ tab: value }),
@@ -442,7 +432,6 @@ export function InfoPanel({ r, admin, now, leadDays, ops, notice }: { r: Row; ad
 
 const EVENT_KINDS: NodeEvent['kind'][] = ['rise', 'fall', 'high-mem', 'gap', 'offline']
 
-/** An event in words: the sentence of its kind with its numbers. */
 function eventText(e: NodeEvent, t: TFunction) {
   switch (e.kind) {
     case 'rise':
@@ -461,13 +450,11 @@ function eventText(e: NodeEvent, t: TFunction) {
 }
 
 /**
- * The availability strip (`top`) over the node's events, newest first. The list keeps one height
- * whatever the number of events and scrolls inside; with none only its head shows. `events` is null
- * when the events are turned off in the settings: the card then holds the strip alone.
+ * Pairs the 30-day availability strip (`top`) with a scrollable list of sample-inferred node events
+ * (`events === null` hides the events section when disabled in visitor settings).
  */
 export function EventsPanel({ events, failed = false, now, top }: { events: NodeEvent[] | null; failed?: boolean; now: number; top: ReactNode }) {
   const { t } = useTranslation()
-  // Dates are shown for every row as soon as one event is not from today, so the columns line up.
   const withDate = !!events?.some((e) => !sameDay(e.time, now))
   return (
     <section className={clsx('panel side-panel events-panel', !events?.length && 'is-empty')}>
@@ -483,7 +470,6 @@ export function EventsPanel({ events, failed = false, now, top }: { events: Node
           <ol className={clsx('events', withDate && 'with-date')}>
             {events.map((e, i) => {
               const text = eventText(e, t)
-              // Pointing at an event puts every chart's crosshair on its time.
               return (
               <li key={`${e.time}-${i}`} className={clsx('event', `ev-${e.kind}`)} onPointerEnter={() => shareTime('events', e.time / 1000)} onPointerLeave={() => shareTime('events', null)}>
                 <time className="num" dateTime={new Date(e.time).toISOString()}>

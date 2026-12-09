@@ -3,8 +3,8 @@ import { ErrorBoundary } from 'react-error-boundary'
 import { useTranslation } from 'react-i18next'
 
 /**
- * Wraps a lazy chart or map so a failed chunk load (for instance after a theme update replaces the
- * hashed asset names) stays inside its box instead of unmounting the page.
+ * Isolates lazy-loaded chart and world-map chunks so dynamic import failures (such as stale asset
+ * hashes after an in-place theme upgrade) render a local reload prompt instead of crashing the drawer.
  */
 export function LazyBox({ kind, children }: { kind: 'chart' | 'map'; children: ReactNode }) {
   const { t } = useTranslation()

@@ -2,15 +2,13 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
 import { adminSettings, latestStatus, listClients, metricDefinitions, nodesInformation, offlineNotifications, pingStats, pingTasks, publicSettings, queryMetrics } from './fixture.ts'
 
-// `vite --mode mock` serves the Komari public API from the offline fixture
-// instead of proxying to a backend. Never included in production builds.
+// Dev/preview-only Vite middleware (`vite --mode mock`) serving Komari 1.6.2 HTTP and JSON-RPC 2.0
+// responses from `mock/fixture.ts`; never bundled into production builds (`apply: 'serve'`).
 //
-// Login is simulated with a cookie: the theme's 登录 link (/admin/login) sets it and returns to
-// the page, /__mock/logout clears it. Logged in, the fixture also returns the hidden node and the
-// admin methods; as a guest, admin methods fail like Komari's (-32041 Permission denied).
-//
-// Scenarios are also selected per browser with a cookie: /__mock/scenario/<name> sets it and
-// redirects to /, and /__mock/scenario/default clears it.
+// - Session cookie (`komari_mock_admin`): set by `/admin/login` and cleared by `/__mock/logout`.
+//   Signed-in sessions expose hidden nodes and `admin:*` RPC methods; guests receive `-32041`.
+// - Scenario cookie (`komari_mock_scenario`): set by `/__mock/scenario/<name>`, cleared by
+//   `/__mock/scenario/default`, and inspected via `GET /__mock/scenario`.
 
 interface RpcRequest {
   jsonrpc: '2.0'
@@ -51,8 +49,7 @@ function publicSettingsFor(scenario: MockScenario) {
 }
 
 function safeRedirect(url: URL) {
-  // Only same-site paths, like Komari's redirect parameter. Resolving it also rejects `/\host`
-  // and percent-encodes what a header cannot carry.
+  // Restrict `redirect` to same-origin paths (also rejecting `/\host` and normalizing header-unsafe bytes).
   const back = new URL(url.searchParams.get('redirect') ?? '/', 'http://mock.invalid')
   return back.origin === 'http://mock.invalid' ? back.pathname + back.search + back.hash : '/'
 }
@@ -171,7 +168,7 @@ export function createMockMiddleware(delayMs = 60) {
     if (url.pathname === '/api/rpc2' && req.method === 'POST') {
       if (scenario === 'private' && !admin) return json(res, PRIVATE_DENIED, 401)
       const body = JSON.parse(await readBody(req)) as RpcRequest | RpcRequest[]
-      // Small delay so loading states are visible in development.
+      // Add a slight latency in development so skeleton and stale-range indicators remain observable.
       if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs))
       return json(res, Array.isArray(body) ? body.map((b) => answer(b, admin, scenario)) : answer(body, admin, scenario))
     }

@@ -17,7 +17,7 @@ import { lastLatency } from '../lib/rpc'
 import { HOT } from '../lib/thresholds'
 import { Tick, Tip } from './primitives'
 
-// Quote-board digits roll quickly so 2 s ticks never overlap.
+// Fast digit-roll timing so 1s–2s refresh intervals never overlap transitions.
 const FLOW_TIMING = { duration: 360, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
 function NumberFlow(props: ComponentProps<typeof NumberFlowBase>) {
   return <NumberFlowBase transformTiming={FLOW_TIMING} spinTiming={FLOW_TIMING} opacityTiming={{ duration: 200, easing: 'ease-out' }} {...props} />
@@ -26,8 +26,8 @@ function NumberFlow(props: ComponentProps<typeof NumberFlowBase>) {
 const ICONS: Record<Appearance, typeof Sun> = { system: Monitor, light: Sun, dark: Moon }
 
 /**
- * Cycle: auto → the opposite of the system theme → the system theme → auto,
- * so each explicit step visibly changes the page.
+ * Cycles `system -> opposite of OS theme -> OS theme -> system` so every explicit click visibly
+ * changes the active color scheme.
  */
 function nextAppearance(a: Appearance): Appearance {
   const os = resolveTheme('system')
@@ -36,8 +36,8 @@ function nextAppearance(a: Appearance): Appearance {
 }
 
 /**
- * Site mark: an amber tile with a K whose stem is a hollow (rising) candle with wicks, drawn on
- * a 32-unit grid so every edge lands on whole pixels at 16 and 32px. public/favicon.svg matches.
+ * Brand logomark: an amber tile containing a `K` whose vertical stem is a hollow candlestick with wicks,
+ * aligned on a 32x32 grid to snap crisply at 16px and 32px (`public/favicon.svg` matches).
  */
 function Logomark() {
   return (
@@ -53,7 +53,7 @@ function Logomark() {
   )
 }
 
-/** One button for page colors; shows the current mode (default: dark). */
+/** Cycles page appearance (`dark` / `light` / `system`). */
 export function ThemeToggle({ value, onChange }: { value: Appearance; onChange: (a: Appearance) => void }) {
   const { t } = useTranslation()
   const Icon = ICONS[value]
@@ -82,8 +82,7 @@ export function ThemeToggle({ value, onChange }: { value: Appearance; onChange: 
 }
 
 /**
- * Admin entry, as in Komari's default theme: logged out, it opens the login page and returns here
- * afterwards; logged in, it shows the username and opens the dashboard.
+ * Admin console link: directs guests to `/admin/login?redirect=...` and signed-in admins to `/admin/dashboard`.
  */
 function AdminLink({ me, pending }: { me: Me | undefined; pending: boolean }) {
   const { t } = useTranslation()
@@ -104,7 +103,7 @@ function AdminLink({ me, pending }: { me: Me | undefined; pending: boolean }) {
   )
 }
 
-/** Live-data badge; when the connection is down it becomes a retry button. */
+/** Connection status pill; switches to an interactive retry button when `conn === 'down'`. */
 function LiveBadge({ conn, updatedAt, refreshSeconds, onRetry, retrying }: { conn: Conn; updatedAt: number; refreshSeconds: number; onRetry: () => void; retrying: boolean }) {
   const { t } = useTranslation()
   const body = (
@@ -114,7 +113,7 @@ function LiveBadge({ conn, updatedAt, refreshSeconds, onRetry, retrying }: { con
       {conn === 'live' && <small className="num">{refreshSeconds}s</small>}
     </>
   )
-  // One live region that outlasts the badge's span/button swap, so 中断 is announced too.
+  // Keep a single persistent live region across the `span`/`button` swap so `'down'` transitions are announced.
   const announce = (
     <span className="sr-only" role="status">
       {t(`conn.bar.${conn}`)}
@@ -146,12 +145,11 @@ function LiveBadge({ conn, updatedAt, refreshSeconds, onRetry, retrying }: { con
 
 export function TopBar({ siteName, conn, retrying, updatedAt, onRetry, refreshSeconds, me, mePending, appearance, onAppearance }: { siteName: string; conn: Conn; retrying: boolean; updatedAt: number; onRetry: () => void; refreshSeconds: number; me: Me | undefined; mePending: boolean; appearance: Appearance; onAppearance: (a: Appearance) => void }) {
   const { t } = useTranslation()
-  // On a plain board already, clicking the mark must not stack another identical history entry.
   const { pathname, search } = useLocation()
   const atHome = pathname === '/' && !search
   return (
     <header className="topbar">
-      {/* In-app link: back to a plain board (search, tab and sort cleared) without reloading. */}
+      {/* Reset board search, group tab, quick filter, and sort without triggering a full page reload. */}
       <Link className="brand" to="/" replace={atHome} onClick={() => window.scrollTo({ top: 0 })} aria-label={t('top.home', { site: siteName })}>
         <Logomark />
         <strong>{siteName}</strong>
@@ -167,7 +165,7 @@ export function TopBar({ siteName, conn, retrying, updatedAt, onRetry, refreshSe
   )
 }
 
-/** Local date and time in the browser's own time zone (nothing is fixed in the page). */
+/** Browser-local date, clock, and UTC offset. */
 function Clock({ now }: { now: number }) {
   const { t } = useTranslation()
   const zone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, [])
@@ -182,8 +180,7 @@ function Clock({ now }: { now: number }) {
   )
 }
 
-// Values that change every refresh switch digits in place and flash, like quote cells; only the
-// low-frequency node counts roll.
+// High-frequency overview metrics update in place with background flash (`Tick`); only discrete node counts roll.
 function Live({ value, digits = 1, suffix }: { value: number | null; digits?: number; suffix?: string }) {
   if (!finite(value)) return <span className="dash">—</span>
   return (
@@ -194,7 +191,7 @@ function Live({ value, digits = 1, suffix }: { value: number | null; digits?: nu
   )
 }
 
-/** A size in the index, colored by its unit like the board's; a sum (not a rate) also by magnitude. */
+/** Formats overview byte rates and sums with unit hue (plus magnitude lightness scaling on sums). */
 function LiveSize({ bytes, rate = false }: { bytes: number | null; rate?: boolean }) {
   const p = sizeParts(bytes, rate, true)
   if (!p) return <span className="dash">—</span>
@@ -207,8 +204,7 @@ function LiveSize({ bytes, rate = false }: { bytes: number | null; rate?: boolea
   )
 }
 
-/** A cell's label: in full, and on phones a short one (the full one stays for screen readers).
- * `since` follows it in small type: from when a partial figure counts. */
+/** Overview cell label with compact mobile variant (`short`) and optional partial-retention `since` tag. */
 function IxLabel({ text, short, since }: { text: string; short: string; since?: string }) {
   return (
     <span className={clsx('ix-label', since && 'has-since')}>
@@ -240,7 +236,7 @@ export const IndexStrip = memo(function IndexStrip({ m, loading, quick, onQuick 
                 <NumberFlow value={m.online} />
               </span>
               <span className="ix-sep">/</span>
-              {/* The offline count and the high-load cell filter the board to those nodes. */}
+              {/* Offline count and High-load cell act as one-click quick filters on the board. */}
               <Tip content={quick === 'offline' ? t('index.showAll') : m.offline ? t('index.offlineClick') : undefined}>
                 <button
                   type="button"
@@ -267,7 +263,7 @@ export const IndexStrip = memo(function IndexStrip({ m, loading, quick, onQuick 
           type="button"
           className={clsx('ix ix-button', quick === 'hot' && 'is-on')}
           aria-pressed={quick === 'hot'}
-          // Not `disabled`: with nothing to filter, its hint still tells what counts as high load.
+          // Use `aria-disabled` instead of `disabled` so the high-load rule tooltip still opens on hover/focus when count is 0.
           aria-disabled={!hot && quick !== 'hot'}
           onClick={() => (hot || quick === 'hot') && toggle('hot')}
         >
@@ -302,14 +298,13 @@ export const IndexStrip = memo(function IndexStrip({ m, loading, quick, onQuick 
           <LiveSize bytes={m.down} rate />
         </span>
       </div>
-      {/* A partial month says from when it counts in its hint, which a tap or the keyboard opens too. */}
+      {/* Partial-month traffic exposes its retention start date via tooltip on hover, keyboard focus, or touch tap. */}
       <Tip tap content={m.traffic?.since != null ? t('board.partialSince', { date: monthDay(m.traffic.since) }) : undefined}>
         <div className={clsx('ix ix-traffic', m.traffic?.since != null && 'is-partial')} tabIndex={m.traffic?.since != null ? 0 : undefined}>
           <IxLabel text={t('index.trafficMonth')} short={t('index.trafficMonthShort')} since={m.traffic?.since != null ? t('board.sinceShort', { date: monthDay(m.traffic.since) }) : undefined} />
           <span className="ix-value num ix-small">
             {m.traffic ? (
               <>
-                {/* The short label leaves out ↑ / ↓: the values carry the arrows, amber in a partial month. */}
                 <span className="ix-arrow net-up" aria-hidden="true">
                   ↑
                 </span>
@@ -333,17 +328,13 @@ export const IndexStrip = memo(function IndexStrip({ m, loading, quick, onQuick 
 export function StatusBar({ conn, retrying, onRetry, items, now, version, covered, statusKnown }: { conn: Conn; retrying: boolean; onRetry: () => void; items: Bulletin[]; now: number; version?: string; covered?: boolean; statusKnown: boolean }) {
   const { t } = useTranslation()
   const [index, setIndex] = useState(0)
-  // The ticker pauses while the mouse is on it or its link has focus. Focus is kept as the item's
-  // id: when that item resolves, its link leaves without a blur event, and the pause ends with it.
+  // Pause ticker rotation on hover, while the active item holds focus, or while the detail drawer covers the board.
   const [hovered, setHovered] = useState(false)
   const [focusedId, setFocusedId] = useState<string | null>(null)
-  // Until the first status arrives we do not know whether nodes are normal, so show the live
-  // connection state instead of claiming all nodes are calm.
   const fallbackId = statusKnown ? 'calm' : conn === 'down' ? 'down' : 'connecting'
   const fallback = statusKnown ? t('status.calm') : t(conn === 'down' ? 'conn.bar.down' : 'conn.bar.connecting')
   const list = useMemo(() => (items.length ? items : [{ id: fallbackId, level: 'info' as const, text: fallback }]), [items, fallbackId, fallback])
   const current = list[index % list.length]
-  // It also holds still under a node's drawer.
   const paused = hovered || focusedId === current.id || !!covered
   useEffect(() => {
     if (paused || list.length < 2) return

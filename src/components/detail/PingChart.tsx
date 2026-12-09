@@ -31,9 +31,8 @@ import { bucketAt, releaseTime, shareRange, sharedRangeFor, shareTime, stepTime,
 import { crosshairLabel } from './chartTime'
 import { PinMark } from './pinLine'
 
-// --- min–max band -------------------------------------------------------------------------------
-// The spread of latency inside each bucket, drawn as one translucent shape per unbroken run so a
-// lost stretch leaves a clean gap. Built on the library's custom series API.
+// Custom `lightweight-charts` series drawing translucent `min–max` latency bands per contiguous run
+// so reporting gaps remain unbridged.
 
 interface BandData extends CustomData {
   lo: number
@@ -63,13 +62,11 @@ class BandRenderer implements ICustomSeriesPaneRenderer {
           ctx.closePath()
           ctx.fill()
         } else if (run.length === 1) {
-          // A lone bucket between gaps: a short bar so it does not vanish.
           const w = Math.max(2, d.barSpacing * hr * 0.5)
           ctx.fillRect(run[0].x - w / 2, run[0].top, w, Math.max(1, run[0].bottom - run[0].top))
         }
         run = []
       }
-      // One bucket past each edge, so the shape runs off the plot instead of stopping short.
       const from = Math.max(0, d.visibleRange!.from - 1)
       const to = Math.min(d.bars.length, d.visibleRange!.to + 1)
       for (let i = from; i < to; i++) {
@@ -109,18 +106,12 @@ class BandView implements ICustomSeriesPaneView<Time, BandData, CustomSeriesOpti
   }
 }
 
-// --- chart --------------------------------------------------------------------------------------
-
 const slotColor = (slot: number) => cssVar(`--ping-${slot + 1}`)
 
-/**
- * The crosshair on bucket `i`: on the shown line with a value there (the chosen one, else the first),
- * or, where every probe was lost, on the loss bar, so the time is still marked.
- */
+/** Places the crosshair on the first visible line with a sample at bucket `i`, or on the loss bar when all probes were lost. */
 function crosshairAt(c: IChartApi, lineMap: Map<string, ISeriesApi<'Line'>>, lossBars: ISeriesApi<'Histogram'> | null, lines: PingLineData[], selected: string | null, i: number) {
   const t = lines[0]?.points[i]?.time
   if (t === undefined) return c.clearCrosshairPosition()
-  // The same lines the loss bars are drawn from: the chosen one, or all of them.
   const one = selected !== null ? lines.find((l) => l.id === selected) : undefined
   const shown = one ? [one] : lines
   const withValue = shown.find((l) => l.points[i]?.avg != null)
@@ -131,20 +122,16 @@ function crosshairAt(c: IChartApi, lineMap: Map<string, ISeriesApi<'Line'>>, los
   c.clearCrosshairPosition()
 }
 
-/** Applies a shared window; one outside this chart's data (before ping retention) is skipped. */
-/** Applies a shared window. One that ends before this chart's first sample (ping keeps less
- * history than the other metrics) is skipped: lightweight-charts would squeeze it to a sliver. */
+/** Applies a shared time window when it overlaps `[first, ...]`; skips windows earlier than ping retention. */
 function showRange(c: IChartApi, r: SharedRange, first: number | undefined) {
   if (first === undefined || r.to <= first) return
   try {
     c.timeScale().setVisibleRange({ from: asTs(r.from), to: asTs(r.to) })
   } catch {
-    // keep the current window
+    // Keep current visible range.
   }
 }
-// Milliseconds on the axis: whole steps as whole numbers, tenths only where a flat, fast line gets
-// ticks that close (54.2, 54.4). The margin kept for the loss bars reaches down to zero and below,
-// where a label would read as a loss figure.
+
 const axisFormat = {
   type: 'custom' as const,
   formatter: (v: number) => {
@@ -157,24 +144,22 @@ const axisFormat = {
 
 export interface PingChartProps {
   lines: PingLineData[]
-  /** Bucket width in seconds, used to match a shared time when there is only one bucket. */
+  /** Bucket width in seconds, used for single-bucket `bucketAt` matching. */
   interval?: number
-  /** Task shown alone, or null for every line. */
+  /** Selected `task_id` to isolate, or `null` to display all tasks. */
   selected: string | null
   loading?: boolean
-  /** Showing the previous range of this node while the new one loads. */
+  /** True while displaying placeholder data from the node's previous range. */
   stale?: boolean
-  /** True when the latency history request failed with no cached lines to show. */
+  /** True when the latency history query failed with no cached lines to display. */
   failed?: boolean
   retrying?: boolean
   onRetry?: () => void
   offline?: boolean
   rangeKey: string
-  /** The readings over the chart, kept by the panel: it knows the range's stats and the chips. */
   legend?: ReactNode
-  /** The legend reads the pinned bucket. */
   legendPinned?: boolean
-  /** Bucket time (s) under the crosshair, or null; the panel shows each line's value there. */
+  /** Reports hovered bucket timestamp (UTC seconds) or `null` to `PingPanel`. */
   onHover?: (time: number | null) => void
 }
 
@@ -186,7 +171,6 @@ export default function PingChart({ lines, interval, selected, loading, stale, f
   const loss = useRef<ISeriesApi<'Histogram'> | null>(null)
   const series = useRef(new Map<string, ISeriesApi<'Line'>>())
   const markers = useRef(new Map<string, ISeriesMarkersPluginApi<Time>>())
-  // The pinned time, on the pane and the time axis (the panel's legend reads it from the store).
   const pinMarks = useRef<PinMark[]>([])
   const showPin = useRef<(t: number | null, reveal?: boolean) => void>(() => {})
   const palette = usePaletteVersion()
@@ -194,7 +178,6 @@ export default function PingChart({ lines, interval, selected, loading, stale, f
   const appliedPhone = useRef(phone)
   const [cursor, setCursor] = useState<number | null>(null)
   const [announcement, setAnnouncement] = useState('')
-  // New data (another range or node): ←/→ starts again from the latest bucket.
   const [cursorData, setCursorData] = useState(rangeKey)
   if (cursorData !== rangeKey) {
     setCursorData(rangeKey)
@@ -209,7 +192,6 @@ export default function PingChart({ lines, interval, selected, loading, stale, f
   const gesture = useMemo(() => userGesture(), [])
 
   const times = useMemo(() => lines[0]?.points.map((p) => p.time) ?? [], [lines])
-  // What following another chart's crosshair needs, kept current for the store subscription.
   const latest = useRef({ lines, times, interval, selected, rangeKey })
   useEffect(() => {
     latest.current = { lines, times, interval, selected, rangeKey }
@@ -217,14 +199,12 @@ export default function PingChart({ lines, interval, selected, loading, stale, f
   const hasData = useMemo(() => lines.some((l) => l.points.some((p) => p.avg !== null || p.loss !== null)), [lines])
   const ids = lines.map((l) => l.id).join(',')
 
-  // Create the chart, the band and the loss bars once.
   useEffect(() => {
     if (!host.current) return
     const c = createChart(host.current, baseChartOptions())
     appliedPhone.current = isPhone()
     band.current = c.addCustomSeries(new BandView(), { lastValueVisible: false, priceLineVisible: false, priceFormat: axisFormat })
-    // Loss sits at the foot of the same pane on its own hidden 0–100 scale, so a healthy node
-    // (no loss) gives the whole height to latency.
+    // Render packet loss along the bottom 20% of the pane on a hidden `[0, 100]` scale.
     loss.current = c.addSeries(HistogramSeries, {
       priceScaleId: 'loss',
       priceLineVisible: false,
@@ -246,21 +226,16 @@ export default function PingChart({ lines, interval, selected, loading, stale, f
     chart.current = c
     const lineMap = series.current
     const markerMap = markers.current
-    // Show a time another chart points at: the crosshair on its bucket, the readings at it.
     const followTime = (time: number | null) => {
       const { lines: ls, times: ts, interval: step, selected: sel } = latest.current
       const i = time === null ? -1 : bucketAt(ts, time, step)
-      // Outside this chart's buckets (ping keeps less history) the legend still shows the time.
       const t = i < 0 ? time : ts[i]
       report.current?.(t)
       if (i < 0) c.clearCrosshairPosition()
       else crosshairAt(c, lineMap, loss.current, ls, sel, i)
     }
 
-    // Only the user's moves arrive here (moves from code fire nothing), and they are shared.
     const onMove = (p: MouseEventParams) => {
-      // A pointer that only entered (the chart slid under it) points at nothing: show the shared
-      // time as before, and leave it to whoever set it.
       if (!gesture.pointed()) return followTime(useChartSync.getState().time)
       const t = p.time === undefined ? null : (p.time as number)
       report.current?.(t)
@@ -268,11 +243,9 @@ export default function PingChart({ lines, interval, selected, loading, stale, f
       else shareTime(id, t)
     }
     c.subscribeCrosshairMove(onMove)
-    // A click (not a drag: the library drops the click once the pointer moves) pins its bucket.
     const onClick = (p: MouseEventParams) => {
       if (p.time === undefined) return
       togglePin(latest.current.times, p.time as number, latest.current.interval)
-      // A tap leaves the crosshair on the bucket it pinned; the pin marks it now.
       if (gesture.touch()) {
         c.clearCrosshairPosition()
         report.current?.(null)
@@ -286,8 +259,6 @@ export default function PingChart({ lines, interval, selected, loading, stale, f
     }
     c.timeScale().subscribeVisibleTimeRangeChange(onWindow)
 
-    // Follow the other charts: the crosshair on the same bucket, and the same time window on the
-    // same data.
     const unfollow = useChartSync.subscribe((st, prev) => {
       if (st.time !== prev.time && st.timeFrom !== id) followTime(st.time)
       if (st.range !== prev.range && st.range) {
@@ -314,7 +285,6 @@ export default function PingChart({ lines, interval, selected, loading, stale, f
     }
   }, [id, gesture])
 
-  // One line per task; a node with other tasks gets its own set.
   useEffect(() => {
     const c = chart.current
     if (!c) return
@@ -342,24 +312,20 @@ export default function PingChart({ lines, interval, selected, loading, stale, f
     for (const m of pinMarks.current) m.palette()
   }, [palette])
 
-  // The pin on new data (a refresh, or a chart that mounts after the pin was set): its bucket here.
   useEffect(() => {
     showPin.current(useChartSync.getState().pin)
   }, [times])
 
-  // Axis dates and labels follow the page language; re-applying the formatters redraws them.
   useEffect(() => {
     chart.current?.applyOptions({ timeScale: { tickMarkFormatter: localLabel }, localization: { timeFormatter: crosshairLabel } })
   }, [i18n.language])
 
-  // Phone-dependent frame options (font size, price-axis width) follow viewport changes in place.
   useEffect(() => {
     if (!chart.current || appliedPhone.current === phone) return
     appliedPhone.current = phone
     chart.current.applyOptions(chartPhoneOptions(phone))
   }, [phone])
 
-  // Data and what is shown for the current selection.
   useEffect(() => {
     const c = chart.current
     if (!c || !band.current || !loss.current) return
@@ -376,7 +342,6 @@ export default function PingChart({ lines, interval, selected, loading, stale, f
     const one = selected !== null ? lines.find((l) => l.id === selected) : undefined
     band.current.applyOptions({ visible: !!one, color: one ? slotColor(one.slot) : '#888' })
     band.current.setData(one ? one.points.map((p) => (p.min === null || p.max === null ? { time: asTs(p.time) } : { time: asTs(p.time), lo: p.min, hi: p.max })) : [])
-    // The worst line's loss when showing them all; the chosen line's otherwise.
     const shown = one ? [one] : lines
     const lossData = times.map((t, i) => {
       const worst = Math.max(...shown.map((l) => l.points[i]?.loss ?? 0))
@@ -384,26 +349,19 @@ export default function PingChart({ lines, interval, selected, loading, stale, f
     })
     loss.current.setData(lossData)
     const anyLoss = lossData.some((d) => 'value' in d)
-    // Labels the top edge would cut in half are left out.
     c.priceScale('right').applyOptions({ scaleMargins: { top: 0.1, bottom: anyLoss ? 0.26 : 0.08 }, entireTextOnly: true })
   }, [lines, times, selected, palette])
 
-  // Fit when the range or node changes, not on every refresh.
   useEffect(() => {
     const c = chart.current
     if (!c || !times.length) return
-    // On phones, the latest ~48 buckets, as the CPU chart opens (the ranges share their buckets).
     if (window.matchMedia('(max-width: 640px)').matches && times.length > 48) c.timeScale().setVisibleLogicalRange({ from: times.length - 48, to: times.length + 1 })
     else c.timeScale().fitContent()
-    // Another chart was zoomed on this data before it arrived here: join it.
     const shared = sharedRangeFor(id, rangeKey)
     if (shared) showRange(c, shared, times[0])
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rangeKey, times.length > 0])
 
-  // Keyboard: ←/→ steps the crosshair across buckets (from the pinned one, if any) and updates the
-  // readings directly (moving the crosshair from code does not fire the crosshair event); Enter
-  // pins the bucket under it, or unpins it.
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Enter' && cursor !== null && times[cursor] !== undefined) {
       e.preventDefault()
@@ -418,7 +376,6 @@ export default function PingChart({ lines, interval, selected, loading, stale, f
     let i = times.length - 1
     if (cursor !== null) i = Math.max(0, Math.min(times.length - 1, cursor + d))
     else if (pin !== null) {
-      // The first step leaves the pin for the bucket beside it.
       const at = bucketAt(times, pin, interval)
       i = at >= 0 ? Math.max(0, Math.min(times.length - 1, at + d)) : times.indexOf(stepTime(times, pin, d) ?? (d < 0 ? times[0] : times[times.length - 1]))
     }
@@ -453,15 +410,12 @@ export default function PingChart({ lines, interval, selected, loading, stale, f
         aria-label={t('ping.chartLabel', { names: one ? one.name : new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(lines.map((l) => l.name)) })}
         onKeyDown={onKey}
         onBlur={onBlur}
-        // Capture: these must be known before the chart handles the same event.
         onPointerDownCapture={gesture.onPointerDown}
         onPointerMoveCapture={gesture.onPointerMove}
         onWheel={gesture.onWheel}
         onPointerLeave={() => {
           gesture.onPointerLeave()
           releaseTime(id)
-          // The chart reports leaving with a crosshair move, but a lifted finger leaves the crosshair
-          // behind: drop it. Either way the panel drops the reading unless another chart points.
           if (gesture.touch()) chart.current?.clearCrosshairPosition()
           if (useChartSync.getState().time === null) report.current?.(null)
         }}

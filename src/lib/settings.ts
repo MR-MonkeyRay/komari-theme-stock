@@ -8,16 +8,16 @@ export const REFRESH_OPTIONS = [1, 2, 5, 10, 30] as const
 
 export type ChartStyle = 'candle' | 'line'
 
-// ---- Visitor preferences: chosen on the page, kept in this browser only.
+// Visitor display preferences persisted in browser `localStorage` (`komari-theme-stock.prefs`).
 
 export interface Prefs {
-  /** true: red means rising (East Asian style); false: green means rising (Western style). */
+  /** `true`: East Asian style (red rises, green falls); `false`: Western style (green rises, red falls). */
   redUp: boolean
   showSparkline: boolean
   refreshSeconds: number
   defaultRange: Range
   showEvents: boolean
-  /** Detail charts as candles or as a line of bucket averages. */
+  /** Detail chart rendering mode (`'candle'` OHLC or `'line'` bucket averages). */
   chartStyle: ChartStyle
 }
 
@@ -30,8 +30,7 @@ export const defaultPrefs: Prefs = {
   chartStyle: 'candle',
 }
 
-// ---- Site settings: the managed `configuration` in komari-theme.json, saved by the admin and
-// returned under `theme_settings` in /api/public.
+// Site-wide defaults configured by the administrator via `komari-theme.json` and served in `/api/public`.
 
 export type SiteDefaultPrefs = Pick<Prefs, 'redUp' | 'chartStyle' | 'defaultRange' | 'refreshSeconds'>
 
@@ -45,7 +44,7 @@ const groupOptions: Record<string, SiteSettings['groupBy']> = {
   不分组: 'none',
 }
 
-/** Parses refresh interval values from Komari's select ("10s") as well as bare numbers ("10", 10). */
+/** Parses refresh intervals from Komari select strings (`"10s"`) or bare numbers (`"10"`, `10`). */
 function parseRefreshSeconds(v: unknown): number | undefined {
   if (typeof v === 'number') return REFRESH_OPTIONS.includes(v as never) ? v : undefined
   if (typeof v !== 'string') return undefined
@@ -68,7 +67,7 @@ export function readSiteSettings(pub: PublicSettings | undefined): SiteSettings 
 
 export type ThemeSettings = SiteSettings & Prefs
 
-/** Effective defaults for a site: built-in defaults overridden by what the admin configured. */
+/** Merges admin-configured `SiteSettings` over built-in `defaultPrefs`. */
 export function siteDefaults(site: SiteSettings): Prefs {
   return {
     ...defaultPrefs,
@@ -79,12 +78,12 @@ export function siteDefaults(site: SiteSettings): Prefs {
   }
 }
 
-/** Resolves effective visitor preferences: visitor's explicit choice > site default > built-in default. */
+/** Precedence: explicit visitor `overrides` > admin `site` defaults > built-in `defaultPrefs`. */
 export function resolvePrefs(overrides: Partial<Prefs>, site: SiteSettings): Prefs {
   return { ...siteDefaults(site), ...overrides }
 }
 
-/** Keeps only valid stored values, so a hand-edited or outdated entry falls back to defaults. */
+/** Retains only valid preference keys and values so malformed or stale entries fall back safely. */
 function sanitize(raw: unknown): Partial<Prefs> {
   const s = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const out: Partial<Prefs> = {}
@@ -96,9 +95,8 @@ function sanitize(raw: unknown): Partial<Prefs> {
 }
 
 /**
- * Migrates stored v1 preferences (which persisted every key, including untouched built-in defaults)
- * to v2 (explicit overrides only), keeping only keys that differed from the old built-in defaults
- * so site defaults apply to everything the visitor did not change.
+ * Upgrades v1 storage (which persisted all keys including untouched built-in defaults) to v2
+ * (explicit overrides only) so untouched settings inherit admin-configured site defaults.
  */
 export function migratePrefs(stored: unknown, version: number): Partial<Prefs> {
   const clean = sanitize(stored)

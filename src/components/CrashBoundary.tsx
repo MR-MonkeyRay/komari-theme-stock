@@ -60,8 +60,8 @@ function CrashFallback({ area, open = true, resetErrorBoundary, onClose }: Fallb
 }
 
 /**
- * Isolates render errors to one region so a failure in the board or the node drawer keeps the rest
- * of the page usable, and acts as the last-resort boundary around the whole app.
+ * Regional React error boundary isolating render failures in `'board'` or `'drawer'` from the rest
+ * of the shell, with `'app'` serving as the outer root boundary.
  */
 export function CrashBoundary({ area, open, resetKeys, onClose, children }: { area: CrashArea; open?: boolean; resetKeys?: unknown[]; onClose?: () => void; children: ReactNode }) {
   const onError = (error: unknown, info: ErrorInfo) => {

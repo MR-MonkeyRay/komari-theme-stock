@@ -1,13 +1,14 @@
 import countries from 'virtual:geo/countries'
 import i18n from '../i18n'
 
-// Komari stores `region` as a flag emoji (🇭🇰). Some setups use a plain ISO code.
+// Resolves Komari `region` values (regional-indicator flag emojis such as `🇭🇰` or plain ISO2 codes).
 
-/** In board order; OT is a node without a known region. */
+/** Continent display order on the board; `'OT'` buckets unrecognized or empty regions. */
 export const CONTINENTS = ['AS', 'EU', 'NA', 'SA', 'OC', 'AF', 'AN', 'OT'] as const
 
 export type ContinentCode = (typeof CONTINENTS)[number]
 
+/** Extracts an ISO 3166-1 alpha-2 code from a flag emoji or 2-letter code (`UK` normalizes to `GB`). */
 export function regionCode(region: string | undefined): string | null {
   if (!region) return null
   const chars = [...region.trim()]
@@ -27,14 +28,14 @@ export interface RegionInfo {
 
 const regionNames = new Map<string, Intl.DisplayNames>()
 
-/** The country or region's short name in `lang` (香港, Hong Kong, Hongkong). */
+/** Localized short country/region name via `Intl.DisplayNames`. */
 function countryName(code: string, lang: string) {
   let names = regionNames.get(lang)
   if (!names) regionNames.set(lang, (names = new Intl.DisplayNames(lang, { type: 'region', style: 'short', fallback: 'code' })))
   return names.of(code) ?? code
 }
 
-/** `lang`: the language of the name. */
+/** Resolves ISO2 code, continent bucket, and localized region label in `lang`. */
 export function regionInfo(region: string | undefined, lang: string): RegionInfo {
   const code = regionCode(region)
   const continent = code ? countries[code] : undefined

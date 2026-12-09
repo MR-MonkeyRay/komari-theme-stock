@@ -5,8 +5,8 @@ const PORT = Number(process.env.PLAYWRIGHT_PORT || 5185)
 const BASE_URL = `http://127.0.0.1:${PORT}`
 const WS_ENDPOINT = process.env.PLAYWRIGHT_WS_ENDPOINT
 
-// Reuse the production bundle when already built (as in CI after `npm run package`),
-// otherwise build it once so `npm run e2e` works on a fresh checkout too.
+// Reuse an existing `dist/` bundle when present (such as in CI after `npm run package`);
+// otherwise run `npm run build` automatically so `npm run e2e` works on a clean checkout.
 const previewCmd = `npx vite preview --mode mock --host 127.0.0.1 --port ${PORT} --strictPort`
 const hasBuild = existsSync(new URL('./dist/index.html', import.meta.url))
 

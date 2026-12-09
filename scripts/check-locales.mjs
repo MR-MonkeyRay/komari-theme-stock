@@ -1,12 +1,12 @@
-// Checks every language file against the source (zh-CN): the same keys, the plural forms each
-// language uses, and the same {{placeholders}} and <tags>. Runs before the build.
+// Validates every locale JSON under src/i18n/locales against the source locale (zh-CN):
+// matching key sets, required CLDR plural categories, {{placeholders}}, and <tags>.
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const dir = join(import.meta.dirname, '../src/i18n/locales')
 const SOURCE = 'zh-CN'
 const PLURAL = /_(zero|one|two|few|many|other)$/
-/** Keys that may be empty in a language (a unit some languages leave out). */
+/** Translation keys permitted to have an empty string in languages that omit a counter unit. */
 const MAY_BE_EMPTY = new Set(['index.hotUnit'])
 
 function flatten(obj, prefix = '', out = new Map()) {
@@ -18,7 +18,7 @@ function flatten(obj, prefix = '', out = new Map()) {
   return out
 }
 
-/** key -> { forms: Map<category, text> } for plurals, or { text } otherwise. */
+/** Maps flattened keys to `{ forms: Map<category, text> }` for pluralized keys, or `{ text }` otherwise. */
 function entries(flat) {
   const out = new Map()
   for (const [key, text] of flat) {
@@ -36,7 +36,7 @@ function entries(flat) {
 const tokens = (s) => new Set([...String(s).matchAll(/\{\{\s*(\w+)\s*\}\}|<\/?(\w+)>/g)].map((m) => m[0].replace(/\s/g, '')))
 const textsOf = (e) => (e.forms ? [...e.forms.values()] : [e.text])
 
-/** Plural categories integers actually reach in a language ('other' always, as the default). */
+/** Returns CLDR plural categories reachable by non-negative integers in `lang` (`other` is always required). */
 function pluralNeeds(lang) {
   const rules = new Intl.PluralRules(lang)
   const used = new Set(['other'])
@@ -68,7 +68,7 @@ for (const file of readdirSync(dir).filter((f) => f.endsWith('.json')).sort()) {
       for (const c of used) if (!e.forms.has(c)) err(key, `missing plural form _${c}`)
       for (const c of e.forms.keys()) if (!allowed.has(c)) err(key, `plural form _${c} is not used in ${lang}`)
     }
-    // Every placeholder and tag of the source appears in the text ({{count}} may be spelled out in a singular form).
+    // Require matching placeholders and JSX tags; non-`other` plural forms may omit `{{count}}` when written as words.
     const want = new Set(textsOf(src).flatMap((t) => [...tokens(t)]))
     for (const [form, text] of e.forms ?? [['', e.text]]) {
       if (typeof text !== 'string' || (!text.trim() && !MAY_BE_EMPTY.has(key))) err(key, 'empty')
