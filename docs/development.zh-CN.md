@@ -1,12 +1,12 @@
 # 本地开发与项目架构
 
-[English](./development.md) · **简体中文**
+[← 返回首页](../README.zh-CN.md) · [English](./development.md) · **简体中文** · [参考文档](./reference.zh-CN.md)
 
 本文介绍 [Komari Theme Stock](../README.zh-CN.md) 的本地开发环境、离线模拟场景、目录架构、Komari 接口边界及打包发布流程。
 
 ## 本地启动与离线模拟服务
 
-本地构建需要 Node.js 22.22+、24+ 或 26+（`package.json` 约束为 `^22.22.0 || ^24.0.0 || >=26.0.0`，CI 使用 Node.js 26）：
+本地构建需要 Node.js 22.22+（22.x）、24.x 或 26+（`package.json` 约束为 `^22.22.0 || ^24.0.0 || >=26.0.0`，CI 使用 Node.js 26）：
 
 ```bash
 npm ci
@@ -18,7 +18,7 @@ npm run dev:mock
 - 点击顶栏「登录」（`/admin/login`）可切换到模拟管理员视角，访问 `/__mock/logout` 退回访客视角。
 - 访问 `/__mock/scenario/<名称>` 可在当前浏览器写入场景 Cookie 并跳回首页，用于复现真实站点的边界状态（访问 `/__mock/scenario/default` 恢复默认，访问 `/__mock/scenario` 查看当前场景 JSON）：
   - `short-retention`：将 `retention_days` 设为 `1` 并把历史数据裁剪为 24 小时，用于验证部分时段流量提示及时间范围自动回退。
-  - `private`：开启 `private_site: true`，未登录请求返回 HTTP 401 并显示登录入口。
+  - `private`：开启 `private_site: true`，未登录请求返回 HTTP 401 并显示「登录后查看」入口。
   - `empty`：不返回任何节点，用于验证空列表状态。
   - `rpc-error`：让 `common:getNodesLatestStatus` 返回 JSON-RPC `-32603` 错误，用于验证加载失败面板与重试按钮。
   - `old-komari`：对 `public:queryMetrics` 和 `public:getPingMetricStats` 返回 JSON-RPC `-32601`（`Method not found`），用于验证 Komari 1.4.3+ 版本提示条与图表重试状态。
@@ -46,12 +46,12 @@ VITE_API_TARGET=http://127.0.0.1:25774 npm run dev
 | `npm run package` | 构建并生成主题安装包 `release/komari-theme-stock-<version>.zip` |
 
 | 环境变量 | 默认值 | 适用阶段 | 作用 |
-| --- | --- | --- | --- |
-| `VITE_API_TARGET` | `http://127.0.0.1:25774` | `npm run dev` | 代理 `/api` 与 `/themes` 请求的真实 Komari 后端地址 |
-| `VITE_HOST` | `127.0.0.1` | `npm run dev` | 开发服务器监听地址 |
-| `VITE_BASE_URL` | `/` | `vite build` | 静态资源基准路径（二级目录部署需带首尾斜杠，如 `/monitor/`） |
+| --- | :---: | --- | --- |
+| `VITE_API_TARGET` | `http://127.0.0.1:25774` | `npm run dev` | 代理 `/api` 与 `/themes` 的后端地址 |
+| `VITE_HOST` | `127.0.0.1` | `npm run dev`、`dev:mock` | 开发服务器监听地址 |
+| `VITE_BASE_URL` | `/` | `npm run build`、`package` | 资源基准路径（子路径需带首尾 `/`） |
 | `PLAYWRIGHT_PORT` | `5185` | `npm run e2e` | 冒烟测试预览服务器监听端口 |
-| `PLAYWRIGHT_WS_ENDPOINT` | — | `npm run e2e` | 本地未安装浏览器时连接远程 Playwright 服务的 WebSocket 地址 |
+| `PLAYWRIGHT_WS_ENDPOINT` | — | `npm run e2e` | 远程 Playwright 服务的 WebSocket 地址 |
 
 ### 浏览器冒烟测试
 

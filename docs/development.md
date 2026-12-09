@@ -1,6 +1,7 @@
 # Development and architecture
 
-**English** · [简体中文](./development.zh-CN.md)
+[← README](../README.md) · **English** ·
+[简体中文](./development.zh-CN.md) · [Reference](./reference.md)
 
 This guide covers local development, mock edge-case testing, build
 architecture, Komari API usage, and packaging for
@@ -8,8 +9,8 @@ architecture, Komari API usage, and packaging for
 
 ## Local setup and offline mock server
 
-Local builds require Node.js 22.22+, 24+, or 26+ (`^22.22.0 || ^24.0.0 ||
->=26.0.0` in `package.json`; CI runs on Node.js 26):
+Local builds require Node.js 22.22+ (22.x), 24.x, or 26+
+(`^22.22.0 || ^24.0.0 || >=26.0.0` in `package.json`; CI runs on Node.js 26):
 
 ```bash
 npm ci
@@ -28,7 +29,7 @@ expiring in 3 days) without a Komari backend:
   - `short-retention`: sets `retention_days: 1` and trims metric history to 24
     hours so partial-traffic badges and clamped ranges appear.
   - `private`: enables `private_site: true` and returns HTTP 401 to signed-out
-    visitors.
+    visitors, showing the **Log in to view** prompt.
   - `empty`: returns an empty node list.
   - `rpc-error`: fails `common:getNodesLatestStatus` with JSON-RPC `-32603` to
     exercise the load-error panel and retry flow.
@@ -61,12 +62,12 @@ VITE_API_TARGET=http://127.0.0.1:25774 npm run dev
 | `npm run package` | Build and pack `release/komari-theme-stock-<version>.zip` |
 
 | Environment variable | Default | Used by | Purpose |
-| --- | --- | --- | --- |
-| `VITE_API_TARGET` | `http://127.0.0.1:25774` | `npm run dev` | Upstream Komari origin for `/api` and `/themes` proxying |
-| `VITE_HOST` | `127.0.0.1` | `npm run dev` | Dev server bind address |
-| `VITE_BASE_URL` | `/` | `vite build` | Public base path (include leading and trailing slashes, such as `/monitor/`) |
-| `PLAYWRIGHT_PORT` | `5185` | `npm run e2e` | Local port for the mock `vite preview` server |
-| `PLAYWRIGHT_WS_ENDPOINT` | — | `npm run e2e` | Remote Playwright browser WebSocket endpoint when Chromium isn't installed locally |
+| --- | :---: | --- | --- |
+| `VITE_API_TARGET` | `http://127.0.0.1:25774` | `npm run dev` | Upstream Komari origin for `/api` and `/themes` |
+| `VITE_HOST` | `127.0.0.1` | `npm run dev`, `dev:mock` | Dev server bind address |
+| `VITE_BASE_URL` | `/` | `npm run build`, `package` | Public base path (with leading and trailing `/`) |
+| `PLAYWRIGHT_PORT` | `5185` | `npm run e2e` | Local port for the mock preview server |
+| `PLAYWRIGHT_WS_ENDPOINT` | — | `npm run e2e` | Remote Playwright WebSocket endpoint |
 
 ### Browser smoke tests
 
@@ -101,8 +102,8 @@ The theme is a client-side React 19 and TypeScript app bundled with Vite.
     `public:getMe`.
   - Signed-in requests (enabled only after `public:getMe` confirms
     `logged_in: true`): `admin:listClients`, `admin:listOfflineNotifications`,
-    and `admin:getSettings`. Sensitive fields (`token` and notification
-    credentials) are stripped before caching, and logging out cancels in-flight
+    and `admin:getSettings`. The client strips sensitive fields (`token` and
+    notification credentials) before caching, and logging out cancels in-flight
     admin queries and purges privileged caches immediately.
 
 ```text

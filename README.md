@@ -1,23 +1,46 @@
-# Komari Theme Stock
+<p align="center">
+  <a href="#komari-theme-stock"><img src="./public/favicon.svg" width="64" height="64" alt="Komari Theme Stock logo"></a>
+</p>
 
-A stock-terminal theme for [Komari][komari-url] (1.4.3+) that puts VPS fleet
-status, synchronized per-node metric history, probe latency, and 30-day
-availability in one view.
+<h1 align="center">Komari Theme Stock</h1>
 
-**English** · [简体中文](./README.zh-CN.md)
+<p align="center">
+  A stock-terminal theme for
+  <a href="https://github.com/komari-monitor/komari">Komari</a> (1.4.3+) that
+  puts VPS fleet status, synchronized per-node metric history, probe latency,
+  and 30-day availability in one view.
+</p>
 
-[![CI status][ci-badge]][ci-url] [![Latest release][release-badge]][release-url] [![Komari >= 1.4.3][komari-badge]][komari-url] [![MIT license][license-badge]][license-url]
+<p align="center">
+  <a href="https://github.com/MR-MonkeyRay/komari-theme-stock/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/MR-MonkeyRay/komari-theme-stock/ci.yml?branch=main&style=flat-square&label=CI" alt="CI status"></a>
+  <a href="https://github.com/MR-MonkeyRay/komari-theme-stock/releases/latest"><img src="https://img.shields.io/github/v/release/MR-MonkeyRay/komari-theme-stock?style=flat-square&label=Release" alt="Latest release"></a>
+  <a href="https://github.com/komari-monitor/komari"><img src="https://img.shields.io/badge/Komari-%3E%3D1.4.3-0EA5E9?style=flat-square" alt="Komari >= 1.4.3"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-22C55E?style=flat-square" alt="MIT license"></a>
+</p>
 
-![Desktop dashboard with nodes grouped by continent, 1-hour trend lines, and live network rates](./docs/images/preview.png)
+<p align="center">
+  <strong>English</strong> · <a href="./README.zh-CN.md">简体中文</a>
+</p>
 
-<details>
-<summary>More screenshots (light/dark detail view and mobile)</summary>
+<p align="center">
+  <a href="#highlights">Highlights</a> ·
+  <a href="#installation">Installation</a> ·
+  <a href="#quick-start-and-shortcuts">Quick&nbsp;start</a> ·
+  <a href="#screenshots">Screenshots</a> ·
+  <a href="#settings-and-notes">Settings</a> ·
+  <a href="#deployment">Deployment</a> ·
+  <a href="#local-development">Local&nbsp;dev</a> |
+  <a href="./docs/reference.md">Reference</a> ·
+  <a href="./docs/development.md">Dev&nbsp;guide</a>
+</p>
 
-![Light and dark node detail views with CPU candlesticks, network latency, and 30-day availability](./docs/images/detail.png)
-
-![Mobile views showing the node list, daily offline intervals, and a pinned reporting gap](./docs/images/mobile.png)
-
-</details>
+<p align="center">
+  <img src="./docs/images/preview.png" alt="Desktop dashboard with nodes grouped by continent, 1-hour trend lines, and live network rates" width="100%">
+  <br>
+  <sub>Desktop board in dark mode (shown in Simplified Chinese; 11 UI languages
+  included): continent tabs, 1-hour trend lines, and live throughput across 23
+  nodes.</sub>
+</p>
 
 ## Highlights
 
@@ -71,13 +94,14 @@ Explore the fleet from the board or drill into a single node:
    region, country code (`HK`, `DE`), group, or tag.
 2. Open a node and pick a time range (`1h` to `7d`). Move the crosshair across
    a spike to compare CPU, traffic, memory, disk, load, and ping at the same
-   timestamp; click or press <kbd>Enter</kbd> on a chart to pin that bucket.
+   timestamp; click a chart (or step with <kbd>←</kbd> <kbd>→</kbd> and press
+   <kbd>Enter</kbd>) to pin that bucket.
 3. Select a bar under **Availability** to inspect a day's uptime and offline
    intervals. If **Show in charts** appears, select it to zoom all charts to
    that day and pin its first gap.
 
 | Where | Key | Action |
-| --- | --- | --- |
+| --- | :---: | --- |
 | Board | <kbd>/</kbd> | Focus the search box |
 | Search box | <kbd>↓</kbd> | Jump to the first matching node |
 | Board list | <kbd>↑</kbd> <kbd>↓</kbd> then <kbd>Enter</kbd> | Move across rows and open the node drawer |
@@ -89,14 +113,30 @@ Filter, sort, and drawer URLs stay in sync for sharing and bookmarks. See the
 [settings and metrics reference](./docs/reference.md) for all shortcuts, search
 tokens, and URL query parameters.
 
+## Screenshots
+
+<p align="center">
+  <img src="./docs/images/detail.png" alt="Light and dark node detail views with CPU candlesticks, network latency, and daily availability" width="100%">
+  <br>
+  <sub>Light and dark node detail drawers: synchronized CPU candlesticks,
+  multi-carrier ping, memory/disk/load history, and daily availability.</sub>
+</p>
+
+<p align="center">
+  <img src="./docs/images/mobile.png" alt="Mobile views showing the node list, daily offline intervals, and a pinned reporting gap" width="100%">
+  <br>
+  <sub>Mobile workflow: browse the node list (01), inspect daily offline
+  windows (02), and pin the start of the first reporting gap (03).</sub>
+</p>
+
 ## Settings and notes
 
 Administrators configure site-wide defaults in the Komari admin panel under
 **Theme Management → Settings**:
 
-| Key | Default | Visitor override | What it controls |
-| --- | --- | --- | --- |
-| `groupBy` | `大洲` | No | Node grouping: `大洲` (continent), `后台分组` (Komari group), or `不分组` (flat list) |
+| Key | Default | Overridable | What it controls |
+| --- | :---: | :---: | --- |
+| `groupBy` | `大洲` | No | Grouping: `大洲` (continent), `后台分组` (Komari group), or `不分组` (flat list) |
 | `redUp` | `true` | Yes | Rise/fall colors: `true` for red rises, `false` for green rises (alerts stay red) |
 | `chartStyle` | `candle` | Yes | Default detail chart style: `candle` (OHLC) or `line` (period average) |
 | `defaultRange` | `24h` | Yes | Default time range (`1h`, `6h`, `24h`, `3d`, `7d`), clamped to metric retention |
@@ -117,12 +157,12 @@ Keep these limitations in mind:
   public nodes. If billing fields must stay private, leave prices blank or turn
   on private site mode in Komari.
 - **Komari versions:** Charts, trend lines, probe stats, and 30-day
-  availability require Komari 1.4.3+. Komari 1.6+ is recommended so new nodes
+  availability require Komari 1.4.3+. We recommend Komari 1.6+ so new nodes
   include `created_at` timestamps for cumulative traffic and availability start
   dates.
 
 For exact alert thresholds, candlestick and availability formulas, and browser
-storage keys, see [`docs/reference.md`](./docs/reference.md).
+storage keys, see the [settings and metrics reference](./docs/reference.md).
 
 ## Deployment
 
@@ -159,8 +199,8 @@ VITE_BASE_URL=/monitor/ npm run package
 
 ## Local development
 
-Use Node.js 22.22+, 24+, or 26+ ([CI](./.github/workflows/ci.yml) uses Node.js
-26):
+Use Node.js 22.22+ (22.x), 24.x, or 26+ ([CI](./.github/workflows/ci.yml) uses
+Node.js 26):
 
 ```bash
 npm ci
@@ -172,21 +212,16 @@ node without a Komari backend. Run `npm run package` to build an installable
 archive at `release/komari-theme-stock-<version>.zip` (see the
 [Komari theme guide][theme-docs]).
 
-For live-backend proxying, mock scenarios, Playwright smoke tests, and
-architecture details, see [`docs/development.md`](./docs/development.md). Bug
-reports and pull requests are welcome via [GitHub Issues][issues-url].
+Run `npm run lint` and `npm test` before submitting changes. For live-backend
+proxying, mock scenarios, Playwright smoke tests, and architecture details, see
+the [development and architecture guide](./docs/development.md). Bug reports
+and pull requests are welcome via [GitHub Issues][issues-url].
 
 ## License
 
 [MIT](./LICENSE)
 
-[ci-badge]: https://github.com/MR-MonkeyRay/komari-theme-stock/actions/workflows/ci.yml/badge.svg
-[ci-url]: https://github.com/MR-MonkeyRay/komari-theme-stock/actions/workflows/ci.yml
-[release-badge]: https://img.shields.io/github/v/release/MR-MonkeyRay/komari-theme-stock?style=flat-square
 [release-url]: https://github.com/MR-MonkeyRay/komari-theme-stock/releases/latest
-[komari-badge]: https://img.shields.io/badge/Komari-%3E%3D1.4.3-0EA5E9?style=flat-square
 [komari-url]: https://github.com/komari-monitor/komari
-[license-badge]: https://img.shields.io/badge/License-MIT-22C55E?style=flat-square
-[license-url]: ./LICENSE
 [theme-docs]: https://komari-document.pages.dev/dev/theme
 [issues-url]: https://github.com/MR-MonkeyRay/komari-theme-stock/issues
