@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 
-// `appearance` is the localStorage key shared with Komari's default theme. With nothing stored
-// (or storage blocked) the page is dark, the trading-terminal look; index.html does the same.
+// Shares the `appearance` localStorage key with Komari's default theme.
+// Defaults to `'dark'` when unset or when storage access is blocked, matching `index.html`.
 export type Appearance = 'light' | 'dark' | 'system'
 const KEY = 'appearance'
 const media = typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)') : null
@@ -20,7 +20,7 @@ export function resolveTheme(a: Appearance): 'light' | 'dark' {
   return a === 'system' ? (media?.matches ? 'dark' : 'light') : a
 }
 
-// Matches --bg-app in src/styles/tokens.css (also the top bar's color) and index.html's pre-paint script.
+// Matches `--bg-app` in `src/styles/tokens.css` and the pre-paint script in `index.html`.
 export const THEME_COLORS: Record<'dark' | 'light', string> = {
   dark: '#08090c',
   light: '#eceff4',
@@ -48,11 +48,10 @@ export function useAppearance() {
     try {
       localStorage.setItem(KEY, a)
     } catch {
-      /* storage may be unavailable */
+      // Storage unavailable; apply in memory for the current session.
     }
-    // Cross-fade the whole page, charts included: a view transition snapshots the canvases too,
-    // which per-element CSS transitions cannot. Without support, or with reduced motion, switch at once.
-    // Also switch at once when the colors stay the same (e.g. light → system on a light system).
+    // Use the View Transition API to cross-fade the entire page (including chart canvases) when the
+    // resolved palette changes and motion is enabled; otherwise apply immediately.
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const same = resolveTheme(a) === document.documentElement.dataset.theme
     if (reduce || same || !document.startViewTransition) {
@@ -60,9 +59,8 @@ export function useAppearance() {
       setState(a)
       return
     }
-    // Rendering is paused until the callback returns, so it must not wait for frames (that stalls
-    // until the browser's timeout). Commit React synchronously; the new side of the transition is
-    // live, so the charts' repaint on the next frame still lands inside the fade.
+    // Commit state synchronously inside the transition callback without awaiting frames so the browser
+    // never stalls waiting for the snapshot callback to resolve.
     document.startViewTransition(() => {
       apply(a)
       flushSync(() => setState(a))
@@ -78,7 +76,7 @@ function subscribeTheme(cb: () => void) {
   return () => obs.disconnect()
 }
 
-/** Re-renders when the resolved palette (theme or up/down convention) changes. */
+/** Subscribes to `data-theme` and `data-convention` changes on `<html>` so charts repaint their palettes. */
 export function usePaletteVersion() {
   return useSyncExternalStore(
     subscribeTheme,

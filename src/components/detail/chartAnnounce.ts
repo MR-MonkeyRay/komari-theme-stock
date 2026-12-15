@@ -1,12 +1,12 @@
 import type { Candle } from '../../lib/candles'
 import { lossText, ms, type PingLineData } from '../../lib/ping'
 
-// Kept separate from KLineChart/PingChart (no lightweight-charts runtime import) so Vitest runs it under Node.
+// Pure formatting helpers isolated from `lightweight-charts` so Vitest can test them in Node.
 
 type KLineKey = 'chart.open' | 'chart.high' | 'chart.low' | 'chart.close' | 'chart.avg' | 'chart.noSamples' | 'chart.readingSep'
 type PingKey = 'chart.noSamples' | 'chart.readingSep' | 'ping.loss'
 
-/** Screen-reader reading for one KLineChart bucket stepped to by keyboard. */
+/** Builds screen-reader announcement text when stepping across `KLineChart` buckets via arrow keys. */
 export function klineBucketText(time: string, candle: Candle | null, line: boolean, format: (v: number) => string, t: (key: KLineKey) => string) {
   const sep = t('chart.readingSep')
   if (!candle) return [time, t('chart.noSamples')].join(sep)
@@ -16,7 +16,7 @@ export function klineBucketText(time: string, candle: Candle | null, line: boole
   return [time, ...readings].join(sep)
 }
 
-/** Screen-reader reading for one PingChart bucket stepped to by keyboard. */
+/** Builds screen-reader announcement text when stepping across `PingChart` buckets via arrow keys. */
 export function pingBucketText(time: string, lines: readonly PingLineData[], selected: string | null, index: number, t: (key: PingKey) => string) {
   const sep = t('chart.readingSep')
   const one = selected !== null ? lines.find((l) => l.id === selected) : undefined
@@ -28,7 +28,7 @@ export function pingBucketText(time: string, lines: readonly PingLineData[], sel
     const loss = p?.loss
     const hasAvg = typeof avg === 'number' && Number.isFinite(avg)
     const hasLoss = typeof loss === 'number' && Number.isFinite(loss) && loss > 0
-    // All-lost probes report avg null with loss > 0: announce the loss without claiming no samples arrived.
+    // All-lost buckets have `avg === null` with `loss > 0`: announce packet loss rather than "no samples".
     if (!hasAvg && !hasLoss) return `${l.name} ${t('chart.noSamples')}`
     const parts = [l.name]
     if (hasAvg) parts.push(`${ms(avg)}ms`)

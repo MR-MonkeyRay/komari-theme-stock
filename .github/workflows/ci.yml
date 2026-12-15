@@ -1,6 +1,6 @@
 name: CI
 
-# Every push and PR is built and tested. On main, when the version in komari-theme.json has no
+# Pushes to main, pull requests, and manual dispatches are built and tested. On main, when the version in komari-theme.json has no
 # GitHub Release yet, the theme ZIP is published as Release v<version>.
 on:
   push:

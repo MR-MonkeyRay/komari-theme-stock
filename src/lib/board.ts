@@ -8,28 +8,27 @@ import type { Row } from './model'
 import { CONTINENTS } from './region'
 import type { SiteSettings } from './settings'
 
-// Board view state (search, group tab, quick filter, sort) lives in the URL query, so a reload or a
-// shared link shows the same board, and the detail drawer keeps it while it is open.
+// Persists board search, group tab, quick filter, and column sort in URL query parameters so views
+// survive reloads, can be shared via link, and remain intact while the node detail drawer is open.
 
 export type SortKey = 'name' | 'uptime' | 'cpu' | 'ram' | 'disk' | 'load' | 'net' | 'month' | 'total' | 'seen'
 export type Sort = { key: SortKey; dir: 'asc' | 'desc' } | null
 
-/** Quick filters from the index strip: only offline nodes, or only high-load ones. */
+/** Quick filters toggled from the overview strip (`offline` or high-load `hot`). */
 export type Quick = 'offline' | 'hot' | null
 
 export interface BoardQuery {
-  /** Search text. */
+  /** Free-text search query. */
   q: string
-  /** Group tab key; ALL_GROUPS shows every group. */
+  /** Active group tab key; `ALL_GROUPS` (`''`) shows all groups. */
   group: string
   quick: Quick
   sort: Sort
 }
 
 /**
- * The All tab's key: empty, which no group's key can be (an admin group with no name is
- * UNGROUPED), so a group named "all" is a tab of its own. Left out of the URL; an old link's g=all
- * opens such a group if there is one, else, being no group, everything.
+ * Sentinel key for the "All" tab (`''`), omitted from the URL when active.
+ * Empty admin groups use `UNGROUPED`, allowing a real Komari group literally named `"all"` to have its own tab.
  */
 export const ALL_GROUPS = ''
 
@@ -41,7 +40,7 @@ function parseSort(raw: string | null): Sort {
   return { key: key as SortKey, dir }
 }
 
-/** Default direction when a column is first sorted: names A→Z, numbers high→low. */
+/** Natural sort direction on first header click: ascending for names, descending for numeric metrics. */
 export const firstDir = (key: SortKey) => (key === 'name' ? 'asc' : 'desc')
 
 const parseAsSort = createParser<NonNullable<Sort>>({
@@ -50,7 +49,7 @@ const parseAsSort = createParser<NonNullable<Sort>>({
   eq: (a, b) => a.key === b.key && a.dir === b.dir,
 })
 
-/** In the URL as ?q=…&g=…&f=…&sort=key-dir; a value at its default is left out. */
+/** Serialized as `?q=…&g=…&f=…&sort=key-dir`; default values are omitted from the query string. */
 const boardParams = {
   q: parseAsString.withDefault(''),
   group: parseAsString.withDefault(ALL_GROUPS),
@@ -59,12 +58,8 @@ const boardParams = {
 }
 const urlKeys = { group: 'g', quick: 'f' }
 
-// Typed search text runs ahead of the URL: the board filters on every keystroke, but the URL is
-// written once typing pauses. A write per keystroke (IME composition included) would hit Safari's
-// cap on history updates (100 per 30 s, then it throws) and re-route the app each time. nuqs keeps
-// the pending text for every reader until it lands, and drops it when another navigation (a link,
-// back/forward) comes first. Writes go through the router (`shallow: false`), so its location has
-// the board's query for the drawer, which pages and closes with it.
+// Filter rows immediately on each keystroke while debouncing URL `replaceState` updates by 250 ms
+// to avoid hitting browser history rate limits (such as Safari's 100-calls/30s cap) or re-routing on every IME event.
 const DEBOUNCE_MS = 250
 
 export function useBoardQuery() {
@@ -74,17 +69,15 @@ export function useBoardQuery() {
 
   const update = useCallback(
     (patch: Partial<BoardQuery>) => {
-      // Typing waits for a pause; clearing the box and every other change are written at once, and
-      // take a pending search along (written without a wait, it replaces the pending write).
+      // Debounce non-empty `q` typing; apply clears and filter/sort changes immediately along with any pending `q`.
       if (Object.keys(patch).length === 1 && patch.q) void set(patch, { limitUrlUpdates: debounce(DEBOUNCE_MS) })
       else void set((s) => ({ q: s.q, ...patch }))
     },
     [set],
   )
 
-  /** Writes a pending search now (the search box lost focus, e.g. a row is being opened). */
+  /** Immediately commits any debounced search text to the URL (called on input blur or middle-click). */
   const flush = useCallback(() => {
-    // The updater sees the latest search, also one set in the same event (Esc clears, then blurs).
     void set((s) => (s.q !== (new URLSearchParams(window.location.search).get('q') ?? '') ? { q: s.q } : {}))
   }, [set])
 
@@ -94,10 +87,8 @@ export function useBoardQuery() {
 const serializeBoard = createSerializer(boardParams, { urlKeys })
 
 /**
- * The query to carry into a link that leaves the board (a node's drawer, or a new tab), read when
- * it is followed: the board's state, typed text not yet in the URL included, over whatever else
- * the URL holds. Copying the router's last search instead would lose a search typed a moment ago,
- * and the navigation would then drop it from the board too.
+ * Returns a serializer that merges live board state (including not-yet-flushed search text) onto
+ * `window.location.search` when navigating to `/instance/:uuid` or opening a node in a new tab.
  */
 export function useBoardSearch() {
   const [query] = useBoardQuery()
@@ -111,10 +102,10 @@ export interface Group {
   rows: Row[]
 }
 
-/** Key of the admin-group tab for nodes without a group; kept as is so old links still open it. */
+/** Tab key for nodes with an empty Komari `group` field; preserved verbatim for URL compatibility. */
 const UNGROUPED = '未分组'
 
-/** `t` gives the labels. */
+/** Groups board rows by continent, Komari `group`, or a single `'all'` bucket when ungrouped. */
 export function groupRows(rows: Row[], by: SiteSettings['groupBy'], t: TFunction): Group[] {
   if (by === 'none') return [{ key: 'all', label: t('common.all'), rows }]
   const map = new Map<string, Row[]>()
@@ -156,22 +147,21 @@ function sortValue(r: Row, key: SortKey, traffic: NodeTraffic | undefined): numb
 }
 
 export interface BoardView {
-  /** Every group, for the tabs and their counts. */
+  /** Unfiltered groups used to render group tabs and total counts. */
   allGroups: Group[]
-  /** The tab in effect: the URL's when it still exists, else ALL_GROUPS. */
+  /** Effective group tab key (`ALL_GROUPS` when the URL tab no longer exists or grouping is off). */
   filter: string
-  /** Groups after the tab, quick and search filters (empty groups dropped). */
+  /** Non-empty groups after applying group tab, quick filter, and search text. */
   groups: Group[]
-  /** Sorted rows when a column sort is on (the board is then one flat list), else null. */
+  /** Flattened sorted row list when a column sort is active; `null` otherwise. */
   flat: Row[] | null
-  /** Rows on screen, in screen order: what ↑/↓ and the drawer's [ / ] step through. */
+  /** Visible rows in display order, used by `↑`/`↓` navigation and drawer `[`/`]` paging. */
   order: Row[]
 }
 
-/** `t` gives the group labels. */
+/** Computes grouped, filtered, and optionally sorted board views from raw node rows. */
 export function boardView(rows: Row[], by: SiteSettings['groupBy'], query: BoardQuery, traffic: NodeTraffic | undefined, t: TFunction): BoardView {
   const allGroups = groupRows(rows, by, t)
-  // A tab from an old link that no longer exists (or grouping switched off) shows everything.
   const filter = by !== 'none' && allGroups.some((g) => g.key === query.group) ? query.group : ALL_GROUPS
   const q = query.q.trim().toLowerCase()
   const quick = (r: Row) => (query.quick === 'offline' ? !r.online : query.quick === 'hot' ? isHot(r) : true)
@@ -201,15 +191,14 @@ export function boardView(rows: Row[], by: SiteSettings['groupBy'], query: Board
 }
 
 /**
- * Holds a sorted board's row order while `hold` is on (pointer or focus on the list), so rows sorted
- * by a live value do not slide away under the pointer every refresh. A new search, tab, filter or
- * sort applies at once; rows that leave the filter drop out and new ones join at the end.
+ * Freezes row order on a sorted board while `hold` is true (mouse hover or keyboard focus on a row)
+ * so live metric refreshes update values in place without shifting rows under the cursor.
+ * Changing search, group, quick filter, or sort immediately resets the held order.
  */
 export function useHeldOrder(view: BoardView, query: BoardQuery, hold: boolean): BoardView {
   const [held, setHeld] = useState<{ key: string; ids: string[] } | null>(null)
   const key = `${query.q}|${view.filter}|${query.quick}|${query.sort?.key}-${query.sort?.dir}`
-  // Only a non-empty list is held: an empty one (still loading, or nothing matches yet) has no
-  // order to keep, and holding it would leave every row that arrives later unordered.
+  // Do not snapshot an empty list while loading, or newly arrived rows would bypass sorting.
   const live = hold && view.flat?.length ? view.flat : null
   if (!live) {
     if (held) setHeld(null)

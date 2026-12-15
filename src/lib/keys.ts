@@ -17,7 +17,7 @@ export interface ShortcutEvent {
   target?: EventTarget | ShortcutTarget | null
 }
 
-/** Whether `target` is an editable control (input, textarea, select, or contenteditable). */
+/** Returns true when `target` is an interactive text control (`input`, `textarea`, `select`, or `contenteditable`). */
 export function isEditableTarget(target: EventTarget | ShortcutTarget | null | undefined): boolean {
   if (!target || typeof target !== 'object') return false
   const el = target as ShortcutTarget
@@ -31,10 +31,9 @@ export function isEditableTarget(target: EventTarget | ShortcutTarget | null | u
 }
 
 /**
- * Whether a keydown event is a plain, non-IME, unhandled shortcut press outside editable elements.
- * Shift, Option (`altKey`) and Windows AltGr (`ctrlKey` + `altKey` with `AltGraph`) are allowed
- * because non-US layouts need them to type characters like `/`, `[` and `]`; `metaKey` and any
- * other `ctrlKey` chord are rejected so browser and OS shortcuts pass through untouched.
+ * Returns true for unhandled, non-IME keydown events outside editable elements.
+ * Permits `Shift`, `Option` (`altKey`), and Windows `AltGr` (`ctrlKey` + `altKey` with `AltGraph`)
+ * so non-US keyboard layouts can type `/`, `[`, and `]`, while rejecting `Meta` and standard `Ctrl` chords.
  */
 export function isPlainShortcut(e: ShortcutEvent): boolean {
   if (e.defaultPrevented || e.isComposing) return false

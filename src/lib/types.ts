@@ -1,4 +1,4 @@
-/** Public node record from `public:getNodesInformation` (Komari 1.6). */
+/** Node metadata returned by `public:getNodesInformation` (`created_at` requires Komari 1.6+). */
 export interface NodeInfo {
   uuid: string
   name: string
@@ -26,11 +26,11 @@ export interface NodeInfo {
   hidden: boolean
   traffic_limit: number
   traffic_limit_type: string
-  /** When the node was added to Komari. */
+  /** ISO timestamp when the node was added to Komari (Komari 1.6+). */
   created_at?: string
 }
 
-/** Latest report from `common:getNodesLatestStatus`. Nodes that never reported are absent. */
+/** Live node snapshot from `common:getNodesLatestStatus` (nodes that have never reported are absent). */
 export interface NodeStatus {
   client: string
   time: string
@@ -76,12 +76,12 @@ export interface MetricSeries {
   entity_id: string
   interval_seconds: number
   retention_days?: number
-  /** Ping series carry the task they belong to. */
+  /** Probe series include `task_id` in `tags`. */
   tags?: Record<string, string> | null
   points: MetricPoint[] | null
 }
 
-/** A Komari ping task as the public API lists it (no target address for guests). */
+/** Public probe task metadata from `public:getPublicPingTasks` (target addresses are omitted for guests). */
 export interface PingTask {
   id: number
   name: string
@@ -91,19 +91,18 @@ export interface PingTask {
   clients: string[] | null
 }
 
-/** One task's figures from `public:getPingMetricStats`, over raw records. */
+/** Raw-record probe statistics from `public:getPingMetricStats` (`p50`/`p99` are omitted because Komari sends `mean` and `mean + stddev`). */
 export interface PingTaskStats {
   task_id: string
   name: string
   total: number
   valid: number
-  /** Percent of probes lost. */
+  /** Packet-loss percentage (`0–100`). */
   loss: number
   min: number
   max: number
   avg: number
   latest: number
-  /** Komari also sends p50/p99, but they are the mean and mean + σ, so they are not used. */
   stddev: number
 }
 

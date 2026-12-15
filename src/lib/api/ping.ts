@@ -6,8 +6,8 @@ import type { MetricQueryResult, PingTask, PingTaskStats } from '../types'
 import { RANGE_SPEC, useMetricDefinitions } from './metrics'
 
 /**
- * Ping tasks that probe this node, in Komari's order, and each task's place in the site's whole list
- * (`place`, by id), so a task keeps its color on nodes that run only some of the tasks.
+ * Returns probe tasks assigned to `uuid` sorted by `(weight, id)`, along with `place` (each task's
+ * global index across the site so carrier colors stay consistent on nodes running a subset of tasks).
  */
 export function usePingTasks(uuid: string | undefined) {
   const all = useQuery({
@@ -23,12 +23,12 @@ export function usePingTasks(uuid: string | undefined) {
   return { tasks, place, ready: all.isSuccess }
 }
 
-/** Per task: time (ms) -> value. Lost minutes arrive as latency -1 and stay that way here. */
+/** Per-task timestamp (ms) maps; all-lost buckets remain `-1` here until normalized in `buildPingLines`. */
 export interface PingLine {
   avg: Map<number, number>
   min: Map<number, number>
   max: Map<number, number>
-  /** 0–1 share of probes lost in the bucket. */
+  /** Packet-loss ratio in `[0, 1]` per bucket. */
   loss: Map<number, number>
 }
 export interface PingHistory {
@@ -36,9 +36,9 @@ export interface PingHistory {
   interval: number
   start: number
   end: number
-  /** Keyed by task id. */
+  /** Keyed by `task_id`. */
   lines: Map<string, PingLine>
-  /** Komari keeps ping records for its own period; data never starts before this (ms). */
+  /** Earliest retained timestamp (ms) when `ping.latency_ms` retention is shorter than `range`; `null` otherwise. */
   retainedFrom: number | null
 }
 
@@ -46,7 +46,7 @@ const PING_AGGS = ['avg', 'min', 'max'] as const
 const PING_AVG_KEYS = ['ping.latency_ms', 'ping.loss'] as const
 const PING_BAND_KEYS = ['ping.latency_ms'] as const
 
-/** Fetches one node's ping latency (avg/min/max) and loss (avg only) in one batched request. */
+/** Fetches probe latency (`avg`/`min`/`max`) and packet loss (`avg` only) in a single batched RPC call. */
 export async function fetchPingHistory(uuid: string, range: Range, signal?: AbortSignal): Promise<Omit<PingHistory, 'retainedFrom'>> {
   const spec = RANGE_SPEC[range]
   const base = { entity_id: uuid, hours: spec.hours, max_points: spec.points }
@@ -85,14 +85,13 @@ export async function fetchPingHistory(uuid: string, range: Range, signal?: Abor
 }
 
 /**
- * Latency and loss for one node over the same range and bucket count as the CPU chart, so the time
- * axes line up. avg drives the lines; min/max give the single-carrier band.
+ * Queries probe latency and loss over the same `hours` and `max_points` as `useHistory` so time axes align.
+ * Computes `retainedFrom` via `select` so late-arriving metric definitions update it without re-fetching.
  */
 export function usePingHistory(uuid: string | undefined, range: Range, refreshSeconds: number, enabled: boolean) {
   const spec = RANGE_SPEC[range]
   const defs = useMetricDefinitions()
   const retention = defs.data?.find((d) => d.name === 'ping.latency_ms')?.retention_days ?? null
-  // Derived on read, not cached with the data: the definitions may arrive after the history.
   const withRetention = useCallback(
     (d: Omit<PingHistory, 'retainedFrom'>): PingHistory => ({ ...d, retainedFrom: retention !== null && retention * 24 < spec.hours ? d.end - retention * 86400_000 : null }),
     [retention, spec.hours],
@@ -100,7 +99,6 @@ export function usePingHistory(uuid: string | undefined, range: Range, refreshSe
   return useQuery<Omit<PingHistory, 'retainedFrom'>, Error, PingHistory>({
     queryKey: ['ping', uuid, range],
     enabled: enabled && !!uuid,
-    // While another range of the same node loads, keep its lines (dimmed); never another node's.
     placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === uuid ? prev : undefined),
     refetchInterval: Math.max(30, refreshSeconds * 10) * 1000,
     select: withRetention,
@@ -108,7 +106,7 @@ export function usePingHistory(uuid: string | undefined, range: Range, refreshSe
   })
 }
 
-/** Latest/mean/min/max/σ/loss per task over the range, from raw records. Keyed by task id. */
+/** Queries raw-probe summary statistics (`latest`, `avg`, `min`, `max`, `stddev`, `loss`) keyed by `task_id`. */
 export function usePingStats(uuid: string | undefined, range: Range, refreshSeconds: number, enabled: boolean) {
   const hours = RANGE_SPEC[range].hours
   return useQuery<Map<string, PingTaskStats>>({

@@ -1,7 +1,7 @@
 import 'i18next'
 import type zhCN from './locales/zh-CN.json'
 
-// Keys are checked against the source language (Simplified Chinese).
+// Type-checks translation keys against the canonical source locale (`zh-CN`).
 declare module 'i18next' {
   interface CustomTypeOptions {
     defaultNS: 'translation'

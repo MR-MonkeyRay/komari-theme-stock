@@ -1,27 +1,23 @@
 /**
- * Daily availability over up to 30 days, inferred from how many samples a node reported.
+ * Estimates daily availability over up to 30 local calendar days from `queryMetrics` bucket sample counts.
  *
- * Komari keeps no history of online and offline; like Komari itself, the theme counts a node as
- * offline whenever it does not report. Each `queryMetrics` bucket carries its sample count, so a
- * bucket short of the node's usual count had that much time without reports, and a missing bucket
- * had none at all.
+ * Komari stores no separate online/offline event log; a node is offline whenever it stops reporting.
+ * Comparing each bucket's `count` against the node's local median baseline yields estimated online seconds
+ * and reporting gap intervals per local calendar day.
  */
 
-/** The most days the strip shows. */
+/** Maximum number of calendar days displayed in the availability strip. */
 export const UPTIME_DAYS = 30
 
-/** A bucket within 5% of the node's usual count is a full one: counts jitter by about 1% from
- * hour to hour, while a gap of three minutes already takes 5% of an hour. */
+/** Buckets reaching at least 95% of baseline count as 100% online (absorbs ~1% clock jitter while catching >= 3m gaps in hourly buckets). */
 const FULL = 0.95
 
-/** The usual count is the median of the full buckets within a day either side, so a change of the
- * agent's report interval shifts it within a day instead of reading as weeks of downtime. */
+/** Sliding `±24h` window (ms) for computing the median full-bucket sample count so agent interval changes adapt within a day. */
 const BASELINE_REACH = 86_400_000
 
 export type UptimeLevel = 'ok' | 'brief' | 'partial' | 'severe'
 
-/** Lowest share of the day online for each level; below `partial` is severe. In minutes off a
- * whole day: under 3, under 29, under 2.4 hours. */
+/** Minimum daily online ratio per grade (`ok >= 99.8%`, `brief >= 98%`, `partial >= 90%`, else `severe`). */
 export const UPTIME_LEVELS: [Exclude<UptimeLevel, 'severe'>, number][] = [
   ['ok', 0.998],
   ['brief', 0.98],
@@ -32,57 +28,57 @@ export function uptimeLevel(ratio: number): UptimeLevel {
   return UPTIME_LEVELS.find(([, min]) => ratio >= min)?.[0] ?? 'severe'
 }
 
-/** A bucket of `queryMetrics`: its start (ms) and how many samples it holds. */
+/** Single `queryMetrics` bucket timestamp (ms) and reported sample count. */
 export interface CountBucket {
   time: number
   count: number
 }
 
-/** What the server answered, as `useUptime` caches it. */
+/** Normalized sample-count payload cached by `useUptime`. */
 export interface UptimeSource {
-  /** Where counting starts (ms): when the node was added, 30 days back, or where Komari's data starts. */
+  /** Tracking start timestamp (ms), bounded by the 30-day window, node `created_at`, and metric retention. */
   from: number
-  /** Up to when the answer covers (ms). */
+  /** Query end timestamp (ms). */
   asOf: number
-  /** Bucket length in seconds. */
+  /** Bucket width in seconds. */
   step: number
   buckets: CountBucket[]
 }
 
 export interface UptimeDay {
-  /** Local midnight (ms). */
+  /** Local midnight timestamp (ms). */
   day: number
-  /** Seconds counted: from the start of counting or of the day, to the day's end or to now. */
+  /** Tracked duration (seconds) within `[max(dayStart, from), min(nextDayStart, asOf)]`. */
   tracked: number
-  /** Seconds with reports. */
+  /** Estimated seconds with active reporting. */
   online: number
   ratio: number
   level: UptimeLevel
-  /** Buckets (ms windows, adjacent ones merged) that hold the time without reports. */
+  /** Merged `[startMs, endMs]` intervals containing missed reports. */
   gaps: [number, number][]
 }
 
 export interface Uptime {
   days: UptimeDay[]
-  /** Share online over every day shown. */
+  /** Aggregate online ratio across all tracked days. */
   ratio: number
   level: UptimeLevel
 }
 
-/** Local midnight before `ms`. */
+/** Local midnight at or before `ms`. */
 export function dayStart(ms: number) {
   const d = new Date(ms)
   d.setHours(0, 0, 0, 0)
   return d.getTime()
 }
 
-/** Local midnight after `ms`. */
+/** Next local midnight after `ms` (DST-safe across 23h and 25h calendar days). */
 export function nextDayStart(ms: number) {
   const d = new Date(ms)
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime()
 }
 
-/** Local midnight that opens the 30-day window ending today. */
+/** Local midnight opening the 30-day window ending today. */
 export function uptimeWindowStart(now: number) {
   const d = new Date(now)
   d.setHours(0, 0, 0, 0)
@@ -90,8 +86,7 @@ export function uptimeWindowStart(now: number) {
   return d.getTime()
 }
 
-/** Where availability counting starts (ms): the latest of the 30-day window, node creation, and
- * metric retention (`null` when unknown). */
+/** Effective availability start (ms): latest of the 30-day window, `createdAt`, and `retentionDays`. */
 export function uptimeStart(now: number, createdAt: number | null, retentionDays: number | null) {
   const retained = retentionDays !== null && Number.isFinite(retentionDays) && retentionDays >= 0 ? now - retentionDays * 86_400_000 : -Infinity
   return Math.max(uptimeWindowStart(now), createdAt ?? -Infinity, retained)
@@ -103,15 +98,14 @@ function median(sorted: number[]) {
 }
 
 /**
- * Per local day, how much of the counted time had reports. The bucket that holds `asOf` is still
- * filling, so it follows the node's live state: online is a full bucket, offline counts up to the
- * last report.
+ * Aggregates bucket sample counts into local calendar days.
+ * An in-progress trailing bucket (`t + stepMs > asOf`) follows `live` status rather than partial sample counts,
+ * and buckets spanning local midnight (such as UTC daily buckets or half/quarter-hour zones) split cleanly across days.
  */
 export function buildUptime(src: UptimeSource, live: { online: boolean; lastSeen: number | null }): Uptime | null {
   const { from, asOf } = src
   const stepMs = src.step * 1000
   if (!(asOf > from) || !(stepMs > 0)) return null
-  // Keyed by the bucket grid this loop walks, whatever offset the server's times carry.
   const counts = new Map<number, number>()
   for (const b of src.buckets) {
     const t = Math.floor(b.time / stepMs) * stepMs
@@ -119,7 +113,6 @@ export function buildUptime(src: UptimeSource, live: { online: boolean; lastSeen
   }
   const first = Math.floor(from / stepMs) * stepMs
 
-  // Buckets wholly inside the counted time, for the usual count.
   const full = [...counts]
     .filter(([t, c]) => c > 0 && t >= from && t + stepMs <= asOf)
     .map(([time, count]) => ({ time, count }))
@@ -149,8 +142,6 @@ export function buildUptime(src: UptimeSource, live: { online: boolean; lastSeen
       const share = c === 0 ? 0 : base === null ? 1 : c / ((base * tracked) / src.step)
       online = share >= FULL ? tracked : tracked * share
     }
-    // A bucket that crosses local midnight (daily buckets outside UTC, hourly buckets in
-    // half/quarter-hour zones) is split at each midnight so counts and gaps land on their day.
     for (let a = s; a < e; ) {
       const key = dayStart(a)
       const b = Math.min(e, nextDayStart(a))

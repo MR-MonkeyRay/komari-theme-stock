@@ -13,13 +13,8 @@ import { Tip } from '../primitives'
 const fmtLoad = (v: number) => v.toFixed(2)
 
 /**
- * The node's 1-minute load over the CPU chart's range and buckets, from zero, against a dashed line
- * at its logical core count (load above it means tasks wait for a CPU); the scale always reaches
- * that line. A node with swap that used some in the range also gets swap in use drawn over it, on a
- * scale from none to all of its swap.
- *
- * Last in the side column: on a desktop it takes the row of the memory and disk charts, level with
- * them (see .chart-load).
+ * Plots 1-minute system load (`load.average`) from `0` against a dashed reference line at logical
+ * core count (`cpu_cores`), overlaying `swap.used` (`0..swap_total`) whenever non-zero swap was used.
  */
 export function LoadPanel({ r, h, look, loading, stale, failed, retrying, onRetry, rangeKey }: { r: Row; h: HistoryResult | undefined; look: ChartStyle; loading: boolean; stale: boolean; failed?: boolean; retrying?: boolean; onRetry?: () => void; rangeKey: string }) {
   const { t } = useTranslation()
@@ -32,7 +27,6 @@ export function LoadPanel({ r, h, look, loading, stale, failed, retrying, onRetr
     const m = h?.agg.avg.get(`swap.used|${uuid}`)
     return m ? [...m].sort((a, b) => a[0] - b[0]).map(([time, value]) => ({ time: time / 1000, value })) : []
   }, [h, uuid])
-  // A line flat at zero tells nothing: swap is drawn only where some was in use.
   const overlay = useMemo(
     () => (swapTotal > 0 && swap.some((p) => p.value > 0) ? { points: swap, max: swapTotal, label: t('chart.swap'), color: '--swap-line', format: (v: number) => size(v) } : null),
     [swap, swapTotal, t],

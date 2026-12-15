@@ -1,16 +1,16 @@
 import { useSyncExternalStore } from 'react'
 
-/** Phones (and small tablets): where the stylesheets switch to the one-column phone layout. */
+/** Breakpoint matching the single-column mobile layout in `src/styles/*.css`. */
 export const PHONE_QUERY = '(max-width: 860px)'
 
 const phone = typeof window !== 'undefined' ? window.matchMedia(PHONE_QUERY) : null
 
-/** Whether the phone layout applies now (read once, e.g. when a chart is created). */
+/** Synchronous snapshot of whether the viewport matches `PHONE_QUERY`. */
 export function isPhone() {
   return phone?.matches ?? false
 }
 
-/** Whether the phone layout applies, re-rendering when the window crosses the breakpoint. */
+/** Reactive hook that re-renders when the viewport crosses `PHONE_QUERY`. */
 export function useIsPhone() {
   return useSyncExternalStore(
     (cb) => {

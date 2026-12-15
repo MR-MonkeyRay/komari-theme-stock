@@ -1,17 +1,17 @@
 import { create } from 'zustand'
 
 /**
- * What the detail charts share: the hovered time and the zoomed time window, in seconds. Each chart
- * publishes what the user does on it (tagged with its id) and follows what the others publish.
- * Moving a crosshair or a window from code fires no chart event, so following never echoes back.
+ * Cross-chart synchronization store sharing hovered timestamp, zoomed time range, and pinned
+ * timestamp (all in UTC seconds) across detail charts. Programmatic `setCrosshairPosition` and
+ * `setVisibleRange` calls do not re-emit user events in `lightweight-charts`, preventing feedback loops.
  */
 interface ChartSync {
   time: number | null
   timeFrom: string | null
-  /** `key` names the data the window was chosen on (node and range); other data ignores it. */
+  /** Scoped by `key` (`${uuid}-${range}`) so zoomed windows apply only to matching node/range data. */
   range: SharedRange | null
   rangeFrom: string | null
-  /** The time the user pinned with a click: one for every chart, kept until cleared or new data. */
+  /** Timestamp pinned via click or `Enter`, shared across all charts until cleared or data changes. */
   pin: number | null
 }
 export interface SharedRange {
@@ -25,19 +25,19 @@ export const useChartSync = create<ChartSync>(() => ({ time: null, timeFrom: nul
 export const shareTime = (from: string, time: number | null) => {
   if (useChartSync.getState().time !== time) useChartSync.setState({ time, timeFrom: from })
 }
-/** Clears the shared time, if this chart is the one that set it. */
+/** Clears `time` only when `from` is the chart that published it. */
 export const releaseTime = (from: string) => {
   if (useChartSync.getState().timeFrom === from) shareTime(from, null)
 }
 export const shareRange = (from: string, range: SharedRange) => useChartSync.setState({ range, rangeFrom: from })
-/** The window another chart chose on the same data, to apply on top of this chart's own fit. */
+/** Returns the visible time window published by another chart for the same `key`, or `null`. */
 export const sharedRangeFor = (id: string, key: string) => {
   const { range, rangeFrom } = useChartSync.getState()
   return range && rangeFrom !== id && range.key === key ? range : null
 }
 export const resetSync = () => useChartSync.setState({ time: null, timeFrom: null, range: null, rangeFrom: null, pin: null })
 export const setPin = (pin: number | null) => useChartSync.setState({ pin })
-/** A click on the bucket of `t` (in a chart's `times`): pins it, or unpins it when it is the pinned one. */
+/** Toggles `pin` at `t`: clears when `t` resolves to the already-pinned bucket, otherwise pins `t`. */
 export const togglePin = (times: number[], t: number, interval?: number) => {
   const pin = useChartSync.getState().pin
   const at = bucketAt(times, t, interval)
@@ -45,8 +45,8 @@ export const togglePin = (times: number[], t: number, interval?: number) => {
 }
 
 /**
- * The next of the ascending `times` after `from` (`d` 1), or before it (`d` -1); null past either
- * end. `from` need not be one of them: from a time between two, each way goes to its neighbour.
+ * Steps to the next (`d = 1`) or previous (`d = -1`) entry in ascending `times` relative to `from`
+ * (`from` may lie between entries); returns `null` past either boundary.
  */
 export function stepTime(times: number[], from: number, d: 1 | -1) {
   const j = lastAtOrBefore(times, from)
@@ -55,9 +55,8 @@ export function stepTime(times: number[], from: number, d: 1 | -1) {
 }
 
 /**
- * Index of the bucket of the ascending, evenly spaced `times` that holds `t`; -1 when `t` is outside
- * them (charts can cover different spans: ping keeps less history, a node may report late). Pass
- * `interval` (seconds) so a single bucket still covers its full width; falls back to `times` spacing.
+ * Returns the index of the bucket in ascending `times` containing `t`, or `-1` if `t` falls outside
+ * the series span. Pass explicit `interval` (seconds) so single-bucket series still match `[t0, t0 + interval)`.
  */
 export function bucketAt(times: number[], t: number, interval?: number) {
   const i = lastAtOrBefore(times, t)
@@ -84,11 +83,10 @@ export interface PointerTarget {
 }
 
 /**
- * What the user is doing over a chart, for the handlers on its host element. `active`: a drag,
- * wheel or pinch is changing the window (the chart's own fitting is not shared). `pointed`: the
- * pointer has moved or pressed since it entered; a chart that slides in under a resting mouse
- * reports a crosshair from the enter alone, which nobody pointed at. `touch`: the last press was a
- * finger, which leaves the chart's crosshair behind when it lifts (a mouse takes it along).
+ * Tracks pointer and wheel gestures over a chart container:
+ * - `active()`: user drag, pinch, or wheel zoom is in progress (distinguishing user zoom from programmatic `fitContent()`).
+ * - `pointed()`: pointer moved or pressed inside the host (ignoring synthetic hover events when a drawer slides under a stationary cursor).
+ * - `touch()`: last interaction used touch, so lifting the finger clears residual crosshair state.
  */
 export function userGesture(target?: PointerTarget) {
   const pointers = new Set<number>()
@@ -117,8 +115,6 @@ export function userGesture(target?: PointerTarget) {
       moved = true
       touch = e.pointerType === 'touch'
       pointers.add(e.pointerId)
-      // One AbortController while any pointer is down removes both listeners together on release,
-      // cancel, or unmount, and keeps multi-touch active until the last finger lifts.
       if (!ac) {
         ac = new AbortController()
         const host = target ?? window

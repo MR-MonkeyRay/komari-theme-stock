@@ -12,11 +12,11 @@ export interface MarketSummary {
   memRatio: number | null
   up: number
   down: number
-  /** This month's traffic over all nodes; `since` when the oldest part is past retention. */
+  /** Current-month fleet traffic sum; `since` is set when older buckets fell outside retention. */
   traffic: { up: number; down: number; since: number | null } | null
 }
 
-/** High load (高负载): an online node whose CPU or memory reached HOT. */
+/** Returns true when an online node reaches the high-load threshold (`CPU >= 80%` or `RAM >= 90%`). */
 export const isHot = (r: Row) => r.online && ((r.cpu ?? 0) >= HOT.cpu || (r.ram ?? 0) >= HOT.ram)
 
 export function summarize(rows: Row[], traffic: MarketSummary['traffic']): MarketSummary {
@@ -45,33 +45,32 @@ export interface Bulletin {
   id: string
   level: 'warn' | 'bad' | 'info'
   text: string
-  /** The node it is about; the ticker links to its detail. */
+  /** Target node UUID opened when clicking the bulletin in the status bar. */
   uuid?: string
 }
 
-/** Local calendar day of a moment, as a UTC midnight so that day differences ignore DST shifts. */
+/** Projects a local calendar date onto UTC midnight so day differences remain exact across DST shifts. */
 function localDay(ms: number) {
   const d = new Date(ms)
   return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())
 }
 
 /**
- * Calendar days from today to the expiry date as the page shows it (local time): 0 on that day,
- * negative after. Null without a date.
+ * Whole local calendar days from `now` until `n.expired_at` (`0` today, negative when expired, `null` when unset).
  */
 export function daysLeft(n: NodeInfo, now: number) {
   const t = parseTime(n.expired_at)
   return t === null ? null : Math.round((localDay(t) - localDay(now)) / 86400_000)
 }
 
-/** Short note on a plan's state, from `daysLeft`. */
+/** Formats localized remaining or overdue days from `daysLeft`. */
 export function expiryNote(left: number) {
   return left < 0 ? i18n.t('expiry.expired', { count: -left }) : left === 0 ? i18n.t('expiry.today') : i18n.t('expiry.left', { count: left })
 }
 
 /**
- * Live alerts for everyone; with `expiry` (logged-in viewers only), also plans that run out within
- * the lead days or already have.
+ * Builds status-bar alert bulletins for offline or overloaded nodes, plus upcoming/overdue plan
+ * expirations within `expiry.leadDays` when `expiry` is provided (signed-in viewers only).
  */
 export function bulletins(rows: Row[], expiry?: { now: number; leadDays: number } | null): Bulletin[] {
   const out: Bulletin[] = []
@@ -90,7 +89,6 @@ export function bulletins(rows: Row[], expiry?: { now: number; leadDays: number 
       const left = daysLeft(r.node, expiry.now)
       if (left === null || left > expiry.leadDays) continue
       const uuid = r.node.uuid
-      // An auto-renewing plan only needs a heads-up; one that has run out is the urgent case.
       const level = left <= 0 ? 'bad' : r.node.auto_renewal ? 'info' : 'warn'
       const note = left <= 0 ? expiryNote(left) : r.node.auto_renewal ? i18n.t('bulletin.renewIn', { count: left }) : i18n.t('bulletin.expireIn', { count: left })
       out.push({ id: `exp-${uuid}`, level, text: i18n.t('bulletin.expiry', { name: r.node.name, note }), uuid })

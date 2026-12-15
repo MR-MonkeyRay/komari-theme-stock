@@ -1,32 +1,31 @@
 import type { PingHistory } from './api'
 import type { PingTask } from './types'
 
-/** One bucket of one task. `avg` is null for a gap: no record, or every probe lost (Komari's -1). */
+/** Single bucket of a probe task; `avg` is `null` when missing or when all probes were lost (`-1` in Komari). */
 export interface PingPoint {
   time: number
   avg: number | null
   min: number | null
   max: number | null
-  /** 0–1 share of probes lost; null without a record. */
+  /** Packet-loss ratio in `[0, 1]`, or `null` when no probes were recorded. */
   loss: number | null
 }
 
 export interface PingLineData {
   id: string
   name: string
-  /** Index into the --ping-N palette, by task order, so a task keeps its color on every node. */
+  /** `--ping-N` palette index (`0..5`) assigned by global task order so each carrier keeps a consistent color. */
   slot: number
   points: PingPoint[]
 }
 
-/** Palette slots; a seventh task reuses the first color (Komari setups rarely pass three). */
+/** Number of distinct `--ping-*` color tokens; tasks beyond 6 wrap modulo `PING_SLOTS`. */
 export const PING_SLOTS = 6
 
 const valid = (v: number | undefined) => (v === undefined || v < 0 ? null : v)
 
 /**
- * Lines on one shared bucket grid (seconds), with leading empty buckets trimmed like the K line.
- * `slots` maps a task id to its palette slot.
+ * Aligns all probe tasks onto a shared bucket grid (UTC seconds) and trims leading empty buckets.
  */
 export function buildPingLines(h: PingHistory, tasks: PingTask[], slots: Map<string, number>): PingLineData[] {
   const step = h.interval * 1000
@@ -50,5 +49,5 @@ export function buildPingLines(h: PingHistory, tasks: PingTask[], slots: Map<str
 
 export const ms = (v: number | null | undefined) => (v === null || v === undefined || !Number.isFinite(v) ? '—' : v < 10 ? v.toFixed(1) : v.toFixed(0))
 
-/** Loss as a short percentage: 0%, <0.1%, 0.4%, 3%, 12% (a loss too small to show is not 0). */
+/** Formats packet-loss percentage compactly (`0%`, `<0.1%`, `0.4%`, `12%`) so non-zero loss never rounds to `0%`. */
 export const lossText = (pct: number) => (pct <= 0 ? '0%' : pct < 0.1 ? '<0.1%' : `${pct < 0.95 ? pct.toFixed(1) : Math.round(pct)}%`)

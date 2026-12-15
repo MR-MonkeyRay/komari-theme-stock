@@ -1,8 +1,8 @@
 /*
- * Komari Theme Stock palette.
- * Dark: charcoal trading-terminal base. Light: brokerage daylight.
- * --up / --down are semantic (rising / falling) and follow the up/down
- * convention setting; --red / --green are the raw hues.
+ * Komari Theme Stock design tokens.
+ * Dark: charcoal trading-terminal palette (#08090c). Light: daylight brokerage palette (#eceff4).
+ * `--up` and `--down` track the active up/down color convention (`data-convention`),
+ * while `--red`, `--green`, and `--alert` remain fixed hues.
  */
 
 :root,
@@ -28,7 +28,7 @@
   --text-4: #444a56;
 
   --brand: #f5b041;
-  /* Text in the brand color; the light theme darkens it, the dark theme needs no split. */
+  /* Brand foreground text; darkened on light theme for WCAG AA contrast. */
   --brand-text: var(--brand);
   --brand-soft: #2a2010;
   --accent: #3b82f6;
@@ -48,11 +48,11 @@
   --warn-soft: #33250b;
   --online: #16c784;
   --offline: #6c7483;
-  /* Status words; dots, bars and pins keep --online / --offline. */
+  /* Text-contrast variants of `--online` and `--offline`; dots, bars, and map pins keep raw hues. */
   --online-text: var(--online);
   --offline-text: var(--offline);
   --alert: #e5484d;
-  /* Availability levels between online green and alert red: a short outage, a longer one. */
+  /* Intermediate daily availability grades (`brief` >= 98%, `partial` >= 90%). */
   --uptime-brief: #e5c038;
   --uptime-partial: #f07d24;
 
@@ -61,8 +61,7 @@
 
   --net-up: #38bdf8;
   --net-down: #f59e0b;
-  /* VOL bars under the CPU candles: rising buckets hollow (stroke + faint fill), falling ones a
-     half-strength solid, so the bars sit a step behind the candles. */
+  /* CPU sub-pane throughput (`VOL`) bars: hollow stroke + faint fill on rising buckets, half-opacity solid on falling buckets. */
   --vol-red-stroke: rgb(255 77 82 / 0.82);
   --vol-red-fill: rgb(255 77 82 / 0.12);
   --vol-red-solid: rgb(255 77 82 / 0.54);
@@ -70,22 +69,17 @@
   --vol-green-fill: rgb(0 200 120 / 0.12);
   --vol-green-solid: rgb(0 200 120 / 0.56);
   --vol-flat: rgb(136 144 158 / 0.45);
-  /* 分时 view: a light price line over a fading fill, with the MA20 in gold as the average line. */
+  /* Line (`line`) chart style: neutral foreground stroke over vertical gradient fill, paired with gold MA20. */
   --chart-line: #dfe3ea;
   --chart-area-top: rgb(223 227 234 / 0.16);
   --chart-area-bottom: rgb(223 227 234 / 0);
-  /* Connection lines in the sub-pane: categorical slots 1 and 2 (see --ping-*), which stay apart
-     under color-vision deficiency, unlike blue and violet. */
+  /* Sub-pane TCP/UDP connection lines reuse CVD-safe categorical slots 1 and 2 (`--ping-1` / `--ping-2`). */
   --conn-tcp: var(--ping-1);
   --conn-udp: var(--ping-2);
-  /* Swap in use over the load chart: violet, apart from its line, the candles and the amber core
-     count line. */
+  /* Active-swap overlay on the system load chart, distinct from candles and the amber core-count reference line. */
   --swap-line: var(--ping-5);
-  /* Size units on traffic and network figures: one hue per unit, K → M → G → T → P stepping
-     from teal through cobalt and orchid to magenta and pink, B neutral. Hues keep clear of red and
-     green (moves, alerts), the amber download, warn and brand. Traffic sums also slide in
-     lightness with the figure inside its unit (log scale, 1 → 1023), from --unit-l-lo to
-     --unit-l-hi: brighter as they grow on dark, deeper on light (see .pair-line in board.css). */
+  /* Byte-unit palette (B neutral; K -> M -> G -> T -> P from teal to pink), avoiding red/green directional and amber alert hues.
+     Cumulative traffic figures also interpolate OKLCH lightness between `--unit-l-lo` and `--unit-l-hi` across `[1, 1024)` (log scale). */
   --unit-b: #848d9e;
   --unit-k: #46b5b0;
   --unit-m: #6ca6ff;
@@ -100,16 +94,14 @@
   --chart-axis: #7a8291;
   --chart-cross: #8b94a5;
   --chart-cross-bg: #2a303c;
-  /* The pinned time: the accent, which marks what the user set (chips, ranges), never up or down;
-     on dark a shade deeper, for white text on its axis label (5.2:1). */
+  /* Pinned-bucket vertical marker and axis badge (>= 5.2:1 contrast with white label text on dark). */
   --chart-pin: #2563eb;
   --chart-pin-text: #ffffff;
   --pin-bar-shadow: 0.28;
   --ma5: rgb(230 233 239 / 0.72);
   --ma20: #e6b34b;
-  /* Ping lines, by task order: cobalt / rose / ochre for the usual three carriers (validated for
-     every pair under color-vision deficiency), then teal / violet / orange (adjacent pairs).
-     Red and green stay with rises and falls. Loss bars are neutral: their height is the signal. */
+  /* Probe-task categorical series: cobalt / rose / ochre for the first three targets (pairwise CVD-safe),
+     followed by teal / violet / orange. Packet-loss bars stay neutral grey so bar height carries the signal. */
   --ping-1: #4d8dff;
   --ping-2: #d55181;
   --ping-3: #ad8c22;
@@ -119,7 +111,7 @@
   --ping-loss: rgb(132 141 158 / 0.5);
 
   --map-dot: #2e3542;
-  /* Offline rows fade their figures to this opacity. */
+  /* Opacity applied to metric cells on offline board rows. */
   --offline-fade: 0.5;
   --shadow-drawer: -24px 0 64px rgb(0 0 0 / 0.55);
   --shadow-popover: 0 16px 40px rgb(0 0 0 / 0.52), inset 0 1px 0 rgb(255 255 255 / 0.04);
@@ -196,7 +188,7 @@
   --unit-g: #8230b8;
   --unit-t: #a51c8a;
   --unit-p: #7a0f66;
-  /* The light end stops at +0.06, which keeps 1.0K–1.0T at >= 4.6:1 on the hover row. */
+  /* Cap the light end at +0.06 so 1.0K..1.0T maintain >= 4.6:1 contrast against `--bg-hover`. */
   --unit-l-lo: 0.06;
   --unit-l-hi: -0.1;
 
@@ -236,7 +228,7 @@
   --vol-up-solid: var(--vol-red-solid);
   --vol-down: var(--vol-green-solid);
 
-  /* Faces for Han, kana and hangul: Simplified Chinese ones unless the page language picks its own below. */
+  /* Default CJK font stack (Simplified Chinese); overridden per `:lang()` below for zh-TW, ja, and ko. */
   --font-cjk: 'PingFang SC', 'HarmonyOS Sans SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC';
   --font-sans: 'Inter Variable', -apple-system, BlinkMacSystemFont, var(--font-cjk), sans-serif;
   --font-mono: 'JetBrains Mono Variable', ui-monospace, 'SFMono-Regular', 'Cascadia Mono', Consolas, var(--font-cjk), monospace;
@@ -247,15 +239,13 @@
   --ease-flash: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Traditional Chinese: its own glyph forms. */
+/* Locale-specific CJK glyph stacks. */
 :root:lang(zh-TW) {
   --font-cjk: 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans CJK TC', 'Noto Sans TC';
 }
-/* Japanese: its own glyph forms. */
 :root:lang(ja) {
   --font-cjk: 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI', 'Meiryo', 'Noto Sans CJK JP', 'Noto Sans JP';
 }
-/* Korean: faces with hangul. */
 :root:lang(ko) {
   --font-cjk: 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', 'Noto Sans KR';
 }

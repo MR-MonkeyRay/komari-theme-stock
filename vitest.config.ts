@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config'
 
-// Kept separate from vite.config.ts so tests do not load the geo or mock Vite plugins.
+// Standalone Vitest config so Node unit tests do not instantiate Vite's build-time geo or dev mock plugins.
 export default defineConfig({
   test: {
     environment: 'node',

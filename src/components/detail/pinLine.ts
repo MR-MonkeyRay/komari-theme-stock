@@ -5,13 +5,9 @@ import { crosshairLabel } from './chartTime'
 type DrawTarget = Parameters<IPrimitivePaneRenderer['draw']>[0]
 
 /**
- * The pinned time on a chart, drawn apart from the crosshair (dashed, grey, both ways): a solid
- * accent line, vertical only. Built on the library's primitives, in two kinds:
- * - `line`, attached to a pane (`chart.panes()[i].attachPrimitive`): the line down that pane, with a
- *   small marker at the top when `marker` is set. A pane draws it whichever series it shows.
- * - `label`, attached to any one series: the time on the time axis (axis labels of hidden series
- *   are drawn too, under the crosshair's own label).
- * The chart sets the time in its own buckets (seconds), or null for no pin.
+ * Custom `lightweight-charts` primitive rendering the pinned timestamp as a solid vertical accent line:
+ * - `kind = 'line'` (pane primitive): vertical rule across the pane, with an optional top triangle marker.
+ * - `kind = 'label'` (series primitive): accent badge on the time axis.
  */
 export class PinMark implements IPanePrimitive<Time>, ISeriesPrimitive<Time> {
   private chart: IChartApi | null = null
@@ -45,7 +41,7 @@ export class PinMark implements IPanePrimitive<Time>, ISeriesPrimitive<Time> {
     this.request?.()
   }
 
-  /** Colors from the theme; call again when it changes. */
+  /** Reloads `--chart-pin` and `--chart-pin-text` colors when the active theme changes. */
   palette() {
     this.color = cssVar('--chart-pin')
     this.text = cssVar('--chart-pin-text')
@@ -53,8 +49,7 @@ export class PinMark implements IPanePrimitive<Time>, ISeriesPrimitive<Time> {
   }
 
   updateAllViews() {
-    // A time scrolled out of view has a coordinate off the chart, and the library would hold its
-    // axis label at the edge: none then.
+    // Hide both line and axis badge when the pinned bucket scrolls outside the visible plot width.
     const ts = this.chart?.timeScale()
     const x = this.time === null || !ts ? null : ts.timeToCoordinate(this.time as Time)
     this.x = x !== null && ts && x >= 0 && x <= ts.width() ? x : null
@@ -71,7 +66,6 @@ export class PinMark implements IPanePrimitive<Time>, ISeriesPrimitive<Time> {
           const w = Math.max(1, Math.round(1.5 * hr))
           ctx.save()
           ctx.fillStyle = this.color
-          // A little lighter than the marker, so the candles under it still read.
           ctx.globalAlpha = 0.85
           ctx.fillRect(cx - Math.floor(w / 2), 0, w, bitmapSize.height)
           if (this.marker) {

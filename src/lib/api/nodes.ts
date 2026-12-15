@@ -10,15 +10,14 @@ export function useNodes() {
     queryKey: ['nodes'],
     queryFn: async ({ signal }) => {
       const res = await rpc<NodeInfo[] | Record<string, NodeInfo>>('public:getNodesInformation', {}, signal)
-      // Komari returns hidden nodes only to logged-in sessions, so whatever arrives may be shown;
-      // hidden ones carry a 隐藏 mark.
+      // Komari includes `hidden: true` nodes only when the session is authenticated.
       const list = Array.isArray(res) ? res : Object.values(res ?? {})
       return list.sort((a, b) => a.weight - b.weight || a.name.localeCompare(b.name))
     },
     refetchInterval: 60_000,
   })
-  // Once the node list is denied (private-site logout), drop the pre-logout data from cache so a
-  // later transient error (e.g. 502) cannot surface it again before a request succeeds.
+  // Evict pre-logout cached nodes on auth denial (private-site logout) so a subsequent transient
+  // error cannot resurface them before a fresh authenticated fetch succeeds.
   useEffect(() => {
     if (isAuthDenied(q.error) && q.data !== undefined) dropDeniedData(queryClient, ['nodes'])
   }, [q.error, q.data, queryClient])
@@ -31,7 +30,7 @@ export function useLatestStatus(refreshSeconds: number) {
     queryFn: ({ signal }) => rpc<Record<string, NodeStatus>>('common:getNodesLatestStatus', {}, signal).then((r) => r ?? {}),
     refetchInterval: refreshSeconds * 1000,
     refetchIntervalInBackground: false,
-    // Polling pauses in a background tab; on return, fetch at once instead of showing 陈旧 for a period.
+    // Refetch immediately when returning from a background tab so the badge does not linger in `'stale'`.
     refetchOnWindowFocus: true,
     placeholderData: (prev) => prev,
   })

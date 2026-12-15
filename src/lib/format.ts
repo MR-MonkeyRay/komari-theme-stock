@@ -7,8 +7,10 @@ export const finite = (x: unknown): x is number => typeof x === 'number' && Numb
 
 const SYMBOLS = { B: 'B', KB: 'K', MB: 'M', GB: 'G', TB: 'T', PB: 'P' }
 
-/** Binary (1024) size split into [number, unit] with compact units: 1.62 / M. */
-/** `fixed` pads to 2 decimals (1 from 100) so ticking values keep their width; capacities stay short (12G). */
+/**
+ * Formats non-negative byte counts in base-1024 units (`B`/`K`/`M`/`G`/`T`/`P`) as `[number, unit]`.
+ * When `fixed` is true (default for rates), values `< 100` keep 2 decimals (`>= 100` keep 1) so live digits hold width.
+ */
 export function sizeParts(bytes: number | null | undefined, rate = false, fixed = rate): [string, string] | null {
   if (!finite(bytes) || bytes < 0) return null
   const [v, unit] = filesize(bytes, { base: 2, standard: 'jedec', round: 2, symbols: SYMBOLS, output: 'array' }) as [number, string]
@@ -16,7 +18,7 @@ export function sizeParts(bytes: number | null | undefined, rate = false, fixed 
   return [bytes > 0 && v === 0 ? '<1' : text, unit + (rate ? '/s' : '')]
 }
 
-/** Where a shown figure sits inside its unit, 0 (1 or less) to 1 (1023), on a log scale. */
+/** Log-scale position of a formatted value within `[1, 1024)` mapped to `[0, 1]`. */
 function unitPos(text: string) {
   const v = Number.parseFloat(text)
   if (!(v > 1)) return 0
@@ -24,8 +26,8 @@ function unitPos(text: string) {
 }
 
 /**
- * The class and style that color a size figure (from sizeParts) by its unit, B/K/M/G/T/P (see
- * .unit-* in base.css); `byMagnitude` also slides its lightness with the figure inside its unit.
+ * Returns CSS class and `--u-pos` variable for unit-based coloring (`.unit-*` in `base.css`).
+ * `byMagnitude` scales OKLCH lightness within the unit for static traffic sums (omitted on `B` and live rates).
  */
 export function unitTint(p: [string, string] | null, byMagnitude = false): { className?: string; style?: CSSProperties } {
   if (!p) return {}
@@ -49,12 +51,12 @@ export function ratio(used: number | undefined, total: number | undefined) {
 
 export function signed(x: number, digits = 1) {
   const v = x.toFixed(digits)
-  // Values that round to zero (e.g. -0.03 → "-0.0") print unsigned.
+  // Print values that round to zero (such as `-0.03` at 1 decimal) without a sign.
   if (Number(v) === 0) return (0).toFixed(digits)
   return x > 0 ? `+${v}` : v
 }
 
-/** Uptime like 18天4时 / 18d 4h. */
+/** Formats uptime seconds into localized compact spans (such as `18d 4h` or `4h 12m`). */
 export function duration(seconds: number | null | undefined) {
   if (!finite(seconds) || seconds <= 0) return '—'
   const h = Math.floor((seconds % 86400) / 3600)
@@ -64,7 +66,7 @@ export function duration(seconds: number | null | undefined) {
   return i18n.t('format.minute', { m: Math.max(1, m) })
 }
 
-/** Compact age: 3s前 / 9m ago; `short` for narrow columns (3s前 / 9m). */
+/** Formats elapsed time since `ms` relative to `now`; `short` omits the suffix in narrow columns where supported. */
 export function ago(ms: number | null, now: number, short = false) {
   if (ms === null) return '—'
   const t = Math.max(0, Math.floor((now - ms) / 1000))
@@ -88,7 +90,7 @@ export function clock(ms: number, seconds = true) {
 
 const dayFormats = new Map<string, Intl.DateTimeFormat>()
 
-/** Month and day in the page language's order: 11/24, 24.11., 24/11 (`pad`: two digits each). */
+/** Formats month and day in the active locale's order (`pad` controls two-digit zero padding). */
 export function monthDay(ms: number, pad = true) {
   const key = `${currentLanguage()}|${pad}`
   let f = dayFormats.get(key)
@@ -98,7 +100,7 @@ export function monthDay(ms: number, pad = true) {
 
 const weekdayFormats = new Map<string, Intl.DateTimeFormat>()
 
-/** Short weekday in the page language: 周二 / Tue / Di. */
+/** Formats localized short weekday names (such as `Tue` or `Di.`). */
 export function weekday(ms: number) {
   const lang = currentLanguage()
   let f = weekdayFormats.get(lang)
@@ -106,7 +108,7 @@ export function weekday(ms: number) {
   return f.format(ms)
 }
 
-/** Month/day and time: 11/24 17:30. */
+/** Formats localized month/day followed by `HH:MM`. */
 export function monthDayTime(ms: number) {
   return `${monthDay(ms)} ${clock(ms, false)}`
 }
@@ -133,10 +135,8 @@ export function parseTime(s: string | undefined | null) {
 }
 
 /**
- * A CPU's model without the padding vendors put in its name: trademark marks, "CPU", "Processor",
- * the core count and the clock. `Intel(R) Xeon(R) CPU E5-2690 v3 @ 2.60GHz` -> `Intel Xeon E5-2690 v3`,
- * `AMD EPYC 7K62 48-Core Processor` -> `AMD EPYC 7K62`. Generic names (`QEMU Virtual CPU version 2.5+`,
- * `Common KVM processor`) stay as they are.
+ * Strips vendor boilerplate (`(R)`, `(TM)`, `@ 2.60GHz`, `48-Core`, `Processor`, standalone `CPU`)
+ * from CPU model strings while preserving virtual CPU identifiers such as `QEMU Virtual CPU`.
  */
 export function cpuModel(name: string) {
   const short = name
@@ -150,7 +150,7 @@ export function cpuModel(name: string) {
   return short || name
 }
 
-/** Komari tags: `a;b<red>;c` -> [{ text, color }] (color suffix is optional). */
+/** Parses semicolon-delimited Komari tags (`VPS;Internal<plum>`) into deduplicated `{ text, color }` entries. */
 export function parseTags(tags: string | undefined) {
   if (!tags) return []
   const seen = new Set<string>()
@@ -165,7 +165,7 @@ export function parseTags(tags: string | undefined) {
   return out
 }
 
-/** Meter level class: amber from LEVEL.warn, red from LEVEL.danger. */
+/** Maps a percentage to `'is-warn'` (`>= 70%`) or `'is-danger'` (`>= 85%`). */
 export function levelOf(p: number | null) {
   if (!finite(p)) return ''
   return p >= LEVEL.danger ? 'is-danger' : p >= LEVEL.warn ? 'is-warn' : ''

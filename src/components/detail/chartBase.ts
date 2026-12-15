@@ -6,14 +6,14 @@ import { crosshairLabel } from './chartTime'
 
 export { DOT_MARKER_SIZE, isolatedMarkers, isolatedPoints } from './chartDots'
 
-// Shared by the detail charts (K line and ping) so they read and behave as one set.
+// Shared `lightweight-charts` configuration, gap-breaking helpers, and palette wiring for detail charts.
 
 const two = (n: number) => String(n).padStart(2, '0')
 export const asTs = (t: number) => t as UTCTimestamp
 
 /**
- * Slides the window, keeping its width, to show `time` (seconds) if it is out of view: an eighth of
- * the window in from the edge it left by, so the next few steps the same way stay in view.
+ * Scrolls the visible logical range (preserving zoom width) when `time` (UTC seconds) lies outside
+ * the viewport, placing `time` 1/8th of the span inward from the approached edge.
  */
 export function revealTime(c: IChartApi, time: number) {
   const ts = c.timeScale()
@@ -34,19 +34,15 @@ export function localLabel(time: Time, type?: TickMarkType) {
 }
 
 /**
- * Keeps the gaps in a line. lightweight-charts joins a line (and an area's fill) across whitespace,
- * and draws the segment out of a point in that point's style, so the last point before each gap
- * takes `hide`: transparent colors.
+ * Prevents `lightweight-charts` from drawing connecting lines or fills across whitespace buckets by
+ * setting transparent outgoing styles on the last sample preceding each gap.
  */
 export function breakAtGaps<P extends { time: UTCTimestamp; value?: number }>(points: P[], hide: typeof HIDE_LINE | typeof HIDE_AREA): P[] {
   return points.map((p, i) => (p.value !== undefined && i + 1 < points.length && points[i + 1].value === undefined ? { ...p, ...hide } : p))
 }
 export const HIDE_LINE = { color: 'transparent' }
 
-/**
- * A series laid on a bucket grid (seconds), with whitespace at each grid time that has no value, so a
- * source that simply skips missing buckets still shows its gaps.
- */
+/** Projects sparse `values` onto `grid` (UTC seconds), emitting whitespace entries for missing buckets. */
 export function onGrid(grid: number[], values: Map<number, number | null | undefined>) {
   const times = [...new Set([...grid, ...values.keys()])].sort((a, b) => a - b)
   return times.map((t) => {
@@ -56,16 +52,15 @@ export function onGrid(grid: number[], values: Map<number, number | null | undef
 }
 export const HIDE_AREA = { lineColor: 'transparent', topColor: 'transparent', bottomColor: 'transparent' }
 
-/** Frame options that differ on phones; re-applied in place when crossing the breakpoint. */
+/** Viewport-dependent axis typography and right-scale width updated when crossing `PHONE_QUERY`. */
 export function chartPhoneOptions(phone: boolean): DeepPartial<ChartOptions> {
-  // Phones: a narrower price axis in smaller type leaves the plot more of the screen's width.
   return {
     layout: { fontSize: phone ? 10 : 11 },
     rightPriceScale: { minimumWidth: phone ? 48 : 68 },
   }
 }
 
-/** Options every detail chart is created with; colors come from `chartPalette`. */
+/** Base chart options applied at creation; theme colors are layered via `chartPalette()`. */
 export function baseChartOptions(): DeepPartial<ChartOptions> {
   const { layout, rightPriceScale } = chartPhoneOptions(isPhone())
   return {
@@ -80,7 +75,7 @@ export function baseChartOptions(): DeepPartial<ChartOptions> {
   }
 }
 
-/** Theme colors for the chart frame; re-applied when the theme changes. */
+/** Reads CSS custom properties for chart background, grid, axes, and crosshair on theme switches. */
 export function chartPalette(): DeepPartial<ChartOptions> {
   return {
     layout: { background: { type: ColorType.Solid, color: cssVar('--bg-chart') }, textColor: cssVar('--chart-axis'), panes: { separatorColor: cssVar('--chart-grid-strong'), separatorHoverColor: cssVar('--chart-grid-strong') } },

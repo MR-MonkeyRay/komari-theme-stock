@@ -11,8 +11,8 @@ import { useIsPhone } from '../lib/media'
 import { isDefaultPrefs, readSiteSettings, REFRESH_OPTIONS, resolvePrefs, siteDefaults, usePrefs, type ChartStyle, type Range } from '../lib/settings'
 import { Segmented, TipRoot, TipTrigger } from './primitives'
 
-// Visitor display preferences: a popover under the top-bar button on desktop, a bottom sheet on
-// phones. Every change applies at once and is kept in this browser only.
+// Visitor display settings: renders as a popover on desktop and a bottom sheet on phone viewports.
+// Changes apply immediately and persist only in the visitor's current browser (`localStorage`).
 
 const REFRESH = REFRESH_OPTIONS.map(String)
 const CHART_STYLES: ChartStyle[] = ['candle', 'line']
@@ -52,7 +52,7 @@ function SwitchField({ label, note, checked, onChange }: { label: string; note: 
   )
 }
 
-/** The page language: automatic (the browser's) or one picked here; names are in their own language. */
+/** UI language selector (`auto` or one of 11 native-named locales). */
 function LanguageField() {
   const { t } = useTranslation()
   const choice = useLanguageChoice()
@@ -115,7 +115,6 @@ function useEffectivePrefs() {
 function PrefsForm() {
   const { t } = useTranslation()
   const { prefs: p, update } = useEffectivePrefs()
-  // Only ranges this site keeps data for; a stored longer one shows as the longest available.
   const available = useAvailableRanges()
   return (
     <div className="settings-body">

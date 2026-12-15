@@ -83,14 +83,14 @@ input {
   white-space: nowrap;
 }
 
-/* Light/dark switch: one cross-fade of the whole page (see useAppearance). */
+/* Whole-page View Transition cross-fade when switching light/dark themes (`useAppearance`). */
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation-duration: 220ms;
   animation-timing-function: ease-out;
 }
 
-/* Flags (flag-icons) at a fixed ticker-friendly size. */
+/* Fixed 4:3 country flag badges (`flag-icons`). */
 .flag {
   display: inline-block;
   width: 20px;
@@ -114,7 +114,7 @@ input {
   flex: none;
 }
 
-/* Value flash on tick: background peaks at 12% then fades (650ms). */
+/* Transient background flash on numeric tick updates (peaks at 12%, fades over 650ms). */
 .tick {
   border-radius: 2px;
   padding: 0 2px;
@@ -143,12 +143,11 @@ input {
   }
 }
 
-/* Sizes colored by unit (unitTint in lib/format.ts), on the board, in the index and in the
-   detail drawer: the hue names the unit, B/K/M/G/T/P. Traffic sums (.by-mag) also slide in
-   lightness with --u-pos, the figure's place inside its unit (log scale, 0 at 1, 1 at 1023), so
-   3.2G, 32G and 320G share one hue and grow in weight. Live rates keep the plain unit color: a
-   sliding one would flicker on every refresh. These rules stay at (0, 2, 0) or below, so the
-   phone overrides (text-colored network figures) still win. */
+/* Byte-unit tinting (`unitTint` in `src/lib/format.ts`):
+ * - `.unit-b`..`.unit-p` assign one hue per magnitude unit.
+ * - `.by-mag` (cumulative traffic totals) also shifts OKLCH lightness with `--u-pos` (0..1 across `[1, 1024)`, log scale);
+ *   live throughput rates omit `.by-mag` to avoid lightness flicker on each poll.
+ * - Specificity stays <= (0, 2, 0) so phone layout overrides still take precedence. */
 .unit-b {
   color: var(--unit-b);
 }
@@ -172,7 +171,7 @@ input {
   color: var(--unit-p);
   --unit-c: var(--unit-p);
 }
-/* Behind @supports: an unsupported color with var() would compute to inherit, not fall back. */
+/* Guard with `@supports`: relative `oklch(from var(...))` in unsupported browsers resolves to `inherit` instead of falling back. */
 @supports (color: oklch(from red calc(l + 0.1) c h)) {
   .by-mag:is(.unit-k, .unit-m, .unit-g, .unit-t, .unit-p) {
     color: oklch(from var(--unit-c) calc(l + var(--unit-l-lo) + (var(--unit-l-hi) - var(--unit-l-lo)) * var(--u-pos, 0.5)) c h);
@@ -203,7 +202,7 @@ input {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-  /* No flash at all: a color change would stick until the next move and hide the value's own color. */
+  /* Disable tick flashes completely rather than shortening them so background fills do not linger. */
   .tick-up,
   .tick-down {
     animation: none;

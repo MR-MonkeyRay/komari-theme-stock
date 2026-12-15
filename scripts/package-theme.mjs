@@ -1,4 +1,4 @@
-// Packs the theme into release/<short>-<version>.zip with komari-theme.json at the zip root.
+// Packages `dist/`, `komari-theme.json`, and the preview image into `release/<short>-<version>.zip`.
 import { createWriteStream, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pipeline } from 'node:stream/promises'
@@ -16,7 +16,7 @@ const target = resolve(root, 'release', `${manifest.short}-${manifest.version}.z
 const output = createWriteStream(target)
 const zip = new ZipArchive({ zlib: { level: 9 } })
 
-// Pipe through stream/promises so archive or write failures reject and close is awaited before logging.
+// Await stream pipeline completion alongside `finalize()` so archive or write errors surface cleanly.
 zip.on('warning', (err) => console.warn(err))
 const written = pipeline(zip, output)
 zip.file(resolve(root, 'komari-theme.json'), { name: 'komari-theme.json' })

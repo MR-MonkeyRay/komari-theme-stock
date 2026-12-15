@@ -8,15 +8,14 @@ export function monthStart(now = new Date()) {
   return new Date(now.getFullYear(), now.getMonth(), 1)
 }
 
-/** A node's traffic over a period, in bytes. `since` is set when Komari no longer keeps the
- * period's oldest data: the sum then covers only the part from `since` on. */
+/** Aggregated upload/download bytes over a period; `since` marks the start date when truncated by retention. */
 export interface TrafficSum {
   up: number
   down: number
   since: number | null
 }
 
-/** Per node uuid: this calendar month, and everything since the node was added to Komari. */
+/** Per-node traffic totals for the current local calendar month and since node creation. */
 export interface NodeTraffic {
   month: Map<string, TrafficSum>
   total: Map<string, TrafficSum>
@@ -24,8 +23,7 @@ export interface NodeTraffic {
 
 const DAY = 86_400_000
 
-/** Sums each node's `traffic.up/down` deltas (bucket average × its sample count) and finds the
- * query's oldest bucket. Buckets of any size add up to the same sum. */
+/** Integrates `traffic.up` / `traffic.down` deltas via `sum(bucket.value * bucket.count)` and records the earliest bucket. */
 function sumTraffic(res: MetricQueryResult | undefined) {
   const sums = new Map<string, { up: number; down: number }>()
   let first = Infinity
@@ -60,27 +58,20 @@ function queryTraffic(uuids: string[], start: number, end: number | null, points
 }
 
 /**
- * Each node's traffic this calendar month and since it was added, summed from the `traffic.up/down`
- * deltas. The total is the part before this month plus the month, so it never reads below the
- * month; the part before only changes as old data leaves retention, and is fetched hourly.
- *
- * Komari keeps the deltas for a limited time (its hourly rollups: 25 days by default). Retention
- * is one window ending now, so the oldest bucket on the site marks where it starts: a period that
- * begins before it, for a node that already existed then, is only partly counted and gets `since`.
- * `settled` is false while a first answer is on its way.
+ * Computes current-month and cumulative traffic per node by combining `traffic-month` (refetched every 5m)
+ * with `traffic-before` (prior months since the earliest `created_at`, refetched hourly) so cumulative
+ * totals never lag behind monthly totals. Periods starting earlier than the site's oldest retained bucket
+ * (beyond a 1-bucket slack) carry `since` to indicate partial retention coverage.
  */
 export function useTraffic(nodes: NodeInfo[] | undefined, enabled: boolean, now: number) {
   const uuids = useMemo(() => (nodes ?? []).map((n) => n.uuid), [nodes])
   const key = uuids.join(',')
   const month0 = monthStart(new Date(now)).getTime()
-  // The oldest node's creation (unknown dates count as long ago); before it there is nothing.
   const added = useMemo(() => {
     const ts = (nodes ?? []).map((n) => parseTime(n.created_at))
     return ts.length ? Math.min(...ts.map((v) => v ?? Date.UTC(2020, 0, 1))) : null
   }, [nodes])
   const needBefore = added !== null && added < month0
-  // About one bucket a day; empty buckets are not returned, so the answer stays as small as the
-  // data Komari still has.
   const beforePoints = needBefore ? Math.min(1000, Math.max(2, Math.ceil((month0 - added) / DAY))) : 0
 
   const month = useQuery<TrafficSums>({
@@ -103,7 +94,6 @@ export function useTraffic(nodes: NodeInfo[] | undefined, enabled: boolean, now:
   const data = useMemo<NodeTraffic | undefined>(() => {
     if (!month.data || !beforeDone) return undefined
     const pre: TrafficSums | undefined = needBefore ? before.data : { sums: new Map(), first: null }
-    // Where retention starts, give or take a bucket. Unknown when the part before failed.
     const oldest = pre ? (pre.first ?? month.data.first) : null
     const slack = pre?.first != null ? Math.max(DAY, Math.ceil((month0 - added!) / beforePoints / DAY) * DAY) : DAY
     const since = (from: number) => (oldest !== null && from < oldest - slack ? oldest : null)
